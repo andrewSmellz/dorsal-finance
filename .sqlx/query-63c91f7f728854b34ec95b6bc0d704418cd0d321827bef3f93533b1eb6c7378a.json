@@ -1,0 +1,20 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT currency as \"currency!: Currency\"\n           FROM transactions\n           WHERE ticker = ? AND kind = 'buy'\n           LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "currency!: Currency",
+        "ordinal": 0,
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "63c91f7f728854b34ec95b6bc0d704418cd0d321827bef3f93533b1eb6c7378a"
+}

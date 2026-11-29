@@ -1,0 +1,20 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT parent_id as \"parent_id: CategoryId\" FROM categories WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "parent_id: CategoryId",
+        "ordinal": 0,
+        "type_info": "Blob"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "06739e4a4ca09ebe880de20ce895e7d816354c39243a06bef8ff523078a88e6b"
+}

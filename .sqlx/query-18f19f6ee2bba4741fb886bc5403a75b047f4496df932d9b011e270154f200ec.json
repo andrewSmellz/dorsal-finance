@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "WITH RECURSIVE sub(id) AS (\n                   SELECT id FROM categories WHERE id = ?\n                   UNION ALL\n                   SELECT c.id FROM categories c JOIN sub ON c.parent_id = sub.id\n               )\n               UPDATE categories SET archived = 1 WHERE id IN (SELECT id FROM sub)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "18f19f6ee2bba4741fb886bc5403a75b047f4496df932d9b011e270154f200ec"
+}

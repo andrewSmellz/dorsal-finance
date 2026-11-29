@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id as \"id!: CategoryId\",\n                  parent_id as \"parent_id: CategoryId\",\n                  name as \"name!\",\n                  archived as \"archived!: bool\"\n           FROM categories\n           WHERE (? OR archived = 0)\n           ORDER BY name",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: CategoryId",
+        "ordinal": 0,
+        "type_info": "Blob"
+      },
+      {
+        "name": "parent_id: CategoryId",
+        "ordinal": 1,
+        "type_info": "Blob"
+      },
+      {
+        "name": "name!",
+        "ordinal": 2,
+        "type_info": "Text"
+      },
+      {
+        "name": "archived!: bool",
+        "ordinal": 3,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "0816afdc112dc53015585b647bfa93225d5f78cf99b968e8c62b72c142d42100"
+}

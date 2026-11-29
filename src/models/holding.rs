@@ -54,3 +54,76 @@ impl Holding {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rust_decimal::dec;
+
+    /// 10 shares that cost $100 in total
+    fn ten_shares() -> Holding {
+        let mut h = Holding::new("TEST".into(), Currency::CAD);
+        h.apply_buy(dec!(10), Money::new(dec!(100),Currency::CAD)).unwrap();
+        h
+    }
+
+    #[test]
+    fn buy_adds_quantity_and_cost() {
+        let mut h = ten_shares();
+
+        h.apply_buy(dec!(10), Money::new(dec!(200),Currency::CAD)).unwrap();
+
+        assert_eq!(h.position.quantity, dec!(20));
+        assert_eq!(h.cost_basis.value, dec!(300));
+    }
+
+    #[test]
+    fn buy_in_another_currency_fails() {
+        let mut h = ten_shares();
+
+        let result = h.apply_buy(dec!(1), Money::new(dec!(10), Currency::USD));
+
+        assert!(matches!(result, Err(Error::CurrencyMismatch { .. })));
+        assert_eq!(h.position.quantity, dec!(10));
+    }
+
+    #[test]
+    fn partial_sell_keeps_average_cost() {
+        let mut h = ten_shares();
+
+        h.apply_sell(dec!(4)).unwrap();
+
+        assert_eq!(h.position.quantity, dec!(6));
+        assert_eq!(h.cost_basis.value, dec!(60));
+    }
+
+    #[test]
+    fn selling_everything_zeroes_cost() {
+        let mut h = ten_shares();
+
+        h.apply_sell(dec!(10)).unwrap();
+
+        assert_eq!(h.position.quantity, Decimal::ZERO);
+        assert_eq!(h.cost_basis.value, Decimal::ZERO);
+    }
+
+    #[test]
+    fn overselling_fails_and_changes_nothing() {
+        let mut h = ten_shares();
+
+        let result = h.apply_sell(dec!(11));
+
+        assert!(matches!(result, Err(Error::InsufficientShares { .. })));
+        assert_eq!(h.position.quantity, dec!(10));
+        assert_eq!(h.cost_basis.value, dec!(100));
+    }
+
+    #[test]
+    fn selling_zero_fails() {
+        let mut h = ten_shares();
+
+        let result = h.apply_sell(Decimal::ZERO);
+
+        assert!(matches!(result, Err(Error::InvalidAmount)));
+    }
+}

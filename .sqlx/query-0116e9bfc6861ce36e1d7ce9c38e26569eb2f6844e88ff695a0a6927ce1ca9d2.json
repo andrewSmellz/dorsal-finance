@@ -1,0 +1,20 @@
+{
+  "db_name": "SQLite",
+  "query": "WITH RECURSIVE ancestors(id, parent_id) AS (\n                   SELECT id, parent_id FROM categories WHERE id = ?\n                   UNION ALL\n                   SELECT c.id, c.parent_id FROM categories c JOIN ancestors a ON c.id = a.parent_id\n               )\n               SELECT EXISTS(SELECT 1 FROM ancestors WHERE id = ?) as \"cycle!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "cycle!: bool",
+        "ordinal": 0,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0116e9bfc6861ce36e1d7ce9c38e26569eb2f6844e88ff695a0a6927ce1ca9d2"
+}

@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id as \"id!: Uuid\",\n     name as \"name!\",\n     kind as \"kind!: AccountKind\",\n     allow_negative as \"allow_negative!: bool\"\n     FROM accounts WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: Uuid",
+        "ordinal": 0,
+        "type_info": "Blob"
+      },
+      {
+        "name": "name!",
+        "ordinal": 1,
+        "type_info": "Text"
+      },
+      {
+        "name": "kind!: AccountKind",
+        "ordinal": 2,
+        "type_info": "Text"
+      },
+      {
+        "name": "allow_negative!: bool",
+        "ordinal": 3,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "40cd8e5c8603e517c062562e738a9a319ffaffa3f15636d42ae2da27b6dae15d"
+}

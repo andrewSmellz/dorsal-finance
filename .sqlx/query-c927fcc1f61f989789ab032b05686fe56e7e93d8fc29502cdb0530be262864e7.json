@@ -1,0 +1,20 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT archived as \"archived!: bool\" FROM categories WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "archived!: bool",
+        "ordinal": 0,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c927fcc1f61f989789ab032b05686fe56e7e93d8fc29502cdb0530be262864e7"
+}
