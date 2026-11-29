@@ -147,3 +147,16 @@ impl Transaction {
         self
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rust_decimal::dec;
+
+    #[test]
+    fn tickers_are_trimmed_and_uppercased() {
+        let position = Position::new(" xeqt.to ", dec!(1));
+
+        assert_eq!(&*position.ticker, "XEQT.TO");
+    }
+}

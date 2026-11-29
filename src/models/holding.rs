@@ -63,7 +63,8 @@ mod tests {
     /// 10 shares that cost $100 in total
     fn ten_shares() -> Holding {
         let mut h = Holding::new("TEST".into(), Currency::CAD);
-        h.apply_buy(dec!(10), Money::new(dec!(100),Currency::CAD)).unwrap();
+        h.apply_buy(dec!(10), Money::new(dec!(100), Currency::CAD))
+            .unwrap();
         h
     }
 
@@ -71,7 +72,8 @@ mod tests {
     fn buy_adds_quantity_and_cost() {
         let mut h = ten_shares();
 
-        h.apply_buy(dec!(10), Money::new(dec!(200),Currency::CAD)).unwrap();
+        h.apply_buy(dec!(10), Money::new(dec!(200), Currency::CAD))
+            .unwrap();
 
         assert_eq!(h.position.quantity, dec!(20));
         assert_eq!(h.cost_basis.value, dec!(300));

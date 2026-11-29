@@ -42,3 +42,29 @@ impl AccountKind {
         matches!(self, AccountKind::Loan | AccountKind::CreditCard)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_liabilities_allow_negative_by_default() {
+        use AccountKind::*;
+        let cases = [
+            (TFSA, false),
+            (RRSP, false),
+            (FHSA, false),
+            (Unregistered, false),
+            (Chequing, false),
+            (Saving, false),
+            (CreditCard, true),
+            (Loan, true),
+        ];
+
+        for (kind, expected) in cases {
+            let account = Account::new("test".into(), kind);
+
+            assert_eq!(account.allow_negative, expected, "{:?}", account.kind);
+        }
+    }
+}
