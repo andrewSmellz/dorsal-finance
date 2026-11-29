@@ -74,4 +74,7 @@ pub enum Error {
 
     #[error("a category can't be moved under itself or one of its own subcategories")]
     CategoryCycle,
+
+    #[error("cannot convert a currency into itself")]
+    SameCurrency,
 }

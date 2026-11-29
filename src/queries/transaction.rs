@@ -173,6 +173,27 @@ pub async fn transfer(pool: &SqlitePool, from: Uuid, to: Uuid, amount: Money) ->
     Ok(())
 }
 
+pub async fn convert(pool: &SqlitePool, account_id: Uuid, from: Money, to: Money) -> Result<()> {
+    if from.value <= Decimal::ZERO || to.value <= Decimal::ZERO {
+        return Err(Error::InvalidAmount);
+    }
+    if from.currency == to.currency {
+        return Err(Error::SameCurrency);
+    }
+
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    ensure_funds(&mut tx, account_id, from).await?;
+    let transfer_id = Uuid::new_v4();
+    let from_tx = Transaction::new(account_id, TransferOut, from).with_transfer_id(transfer_id);
+    let to_tx = Transaction::new(account_id, TransferIn, to).with_transfer_id(transfer_id);
+
+    make_transaction(&mut *tx, from_tx).await?;
+    make_transaction(&mut *tx, to_tx).await?;
+
+    tx.commit().await?;
+    Ok(())
+}
+
 pub async fn cash_flow(
     pool: &SqlitePool,
     account_id: Uuid,

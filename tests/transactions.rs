@@ -7,7 +7,7 @@ use dorsal_finance::{
     queries::{
         account::make_account,
         category::{create_category, set_category_archived},
-        transaction::{cash_flow, list_transactions, sell, transfer},
+        transaction::{cash_flow, convert, list_transactions, sell, transfer},
     },
     utils::{balance::account_balance, holding::account_holdings},
 };
@@ -240,4 +240,42 @@ async fn cannot_transfer_more_than_the_balance(pool: SqlitePool) {
     assert!(matches!(result, Err(Error::InsufficientFunds)));
     assert_eq!(balance(&pool, from).await, dec!(100));
     assert_eq!(balance(&pool, to).await, Decimal::ZERO);
+}
+
+#[sqlx::test]
+async fn convert_moves_money_between_currencies(pool: SqlitePool) {
+    let id = account(&pool, "Chequing").await;
+    deposit(&pool, id, dec!(200)).await;
+    let usd = Money::new(dec!(72), Currency::USD);
+
+    convert(&pool, id, cad(dec!(100)), usd).await.unwrap();
+
+    assert_eq!(balance(&pool, id).await, dec!(100));
+    let usd_balance = account_balance(&pool, id, Currency::USD).await.unwrap();
+    assert_eq!(usd_balance, dec!(72));
+}
+
+#[sqlx::test]
+async fn cannot_convert_more_than_the_balance(pool: SqlitePool) {
+    let id = account(&pool, "Chequing").await;
+    deposit(&pool, id, dec!(50)).await;
+    let usd = Money::new(dec!(72), Currency::USD);
+
+    let result = convert(&pool, id, cad(dec!(100)), usd).await;
+
+    assert!(matches!(result, Err(Error::InsufficientFunds)));
+    assert_eq!(list_transactions(&pool, id).await.unwrap().len(), 1);
+}
+
+#[sqlx::test]
+async fn convert_rejects_same_currency_and_zero(pool: SqlitePool) {
+    let id = account(&pool, "Chequing").await;
+    deposit(&pool, id, dec!(100)).await;
+    let nothing = Money::new(Decimal::ZERO, Currency::USD);
+
+    let same = convert(&pool, id, cad(dec!(10)), cad(dec!(10))).await;
+    let zero = convert(&pool, id, cad(dec!(10)), nothing).await;
+
+    assert!(matches!(same, Err(Error::SameCurrency)));
+    assert!(matches!(zero, Err(Error::InvalidAmount)));
 }
