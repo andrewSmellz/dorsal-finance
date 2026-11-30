@@ -33,7 +33,7 @@ jobs:
         run: cargo test --locked
 
       - name: Install sqlx-cli
-        run: cargo install sqlx-cli --version "^0.8" --no-default-features --features sqlite --locked
+        run: cargo install sqlx-cli --version "^0.9" --no-default-features --features sqlite --locked
       - name: Check .sqlx is up to date
         env:
           DATABASE_URL: sqlite://ci.db

@@ -6,7 +6,13 @@
       {
         "name": "parent_id: CategoryId",
         "ordinal": 0,
-        "type_info": "Blob"
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "categories",
+            "name": "parent_id"
+          }
+        }
       }
     ],
     "parameters": {
