@@ -16,7 +16,7 @@ use sqlx::SqlitePool;
 use uuid::Uuid;
 use yahoo_finance_api as yahoo;
 
-async fn make_transaction<'e, E>(exec: E, tx: Transaction) -> Result<()>
+async fn insert_transaction<'e, E>(exec: E, tx: Transaction) -> Result<()>
 where
     E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
 {
@@ -65,7 +65,10 @@ async fn ensure_funds(
     Ok(())
 }
 
-pub async fn list_transactions<'e, E>(exec: E, account_id: Uuid) -> Result<Vec<Transaction>>
+pub async fn list_transctions_in_account<'e, E>(
+    exec: E,
+    account_id: Uuid,
+) -> Result<Vec<Transaction>>
 where
     E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
 {
@@ -166,8 +169,8 @@ pub async fn transfer(pool: &SqlitePool, from: Uuid, to: Uuid, amount: Money) ->
     let from_tx = Transaction::new(from, TransferOut, amount).with_transfer_id(transfer_id);
     let to_tx = Transaction::new(to, TransferIn, amount).with_transfer_id(transfer_id);
 
-    make_transaction(&mut *tx, from_tx).await?;
-    make_transaction(&mut *tx, to_tx).await?;
+    insert_transaction(&mut *tx, from_tx).await?;
+    insert_transaction(&mut *tx, to_tx).await?;
 
     tx.commit().await?;
     Ok(())
@@ -187,8 +190,8 @@ pub async fn convert(pool: &SqlitePool, account_id: Uuid, from: Money, to: Money
     let from_tx = Transaction::new(account_id, TransferOut, from).with_transfer_id(transfer_id);
     let to_tx = Transaction::new(account_id, TransferIn, to).with_transfer_id(transfer_id);
 
-    make_transaction(&mut *tx, from_tx).await?;
-    make_transaction(&mut *tx, to_tx).await?;
+    insert_transaction(&mut *tx, from_tx).await?;
+    insert_transaction(&mut *tx, to_tx).await?;
 
     tx.commit().await?;
     Ok(())
@@ -230,7 +233,7 @@ pub async fn cash_flow(
     if let Some(n) = note {
         t = t.with_note(n);
     }
-    make_transaction(&mut *tx, t).await?;
+    insert_transaction(&mut *tx, t).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -283,7 +286,7 @@ pub async fn buy(
     ensure_funds(&mut tx, account_id, total_cost).await?;
 
     let t = Transaction::new(account_id, Buy, total_cost).with_position(position);
-    make_transaction(&mut *tx, t).await?;
+    insert_transaction(&mut *tx, t).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -345,7 +348,7 @@ pub async fn sell(
     }
 
     let t = Transaction::new(account_id, Sell, total_return).with_position(position);
-    make_transaction(&mut *tx, t).await?;
+    insert_transaction(&mut *tx, t).await?;
     tx.commit().await?;
     Ok(())
 }

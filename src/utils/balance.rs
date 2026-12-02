@@ -8,7 +8,7 @@ use yahoo_finance_api as yahoo;
 
 use crate::models::{Currency, TransactionKind::*};
 use crate::queries::account::get_all_accounts;
-use crate::queries::transaction::list_transactions;
+use crate::queries::transaction::list_transctions_in_account;
 use crate::utils::holding::{account_holdings, get_price_by_ticker};
 
 pub async fn account_balance_by_currency<'e, E>(
@@ -18,7 +18,7 @@ pub async fn account_balance_by_currency<'e, E>(
 where
     E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
 {
-    let txs = list_transactions(exec, account_id).await?;
+    let txs = list_transctions_in_account(exec, account_id).await?;
     let mut balances: BTreeMap<Currency, Decimal> = BTreeMap::new();
 
     for tx in &txs {

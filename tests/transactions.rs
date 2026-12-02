@@ -7,7 +7,7 @@ use dorsal_finance::{
     queries::{
         account::make_account,
         category::{create_category, set_category_archived},
-        transaction::{cash_flow, convert, list_transactions, sell, transfer},
+        transaction::{cash_flow, convert, list_transctions_in_account, sell, transfer},
     },
     utils::{balance::account_balance, holding::account_holdings},
 };
@@ -135,8 +135,8 @@ async fn transfer_moves_money_and_links_both_rows(pool: SqlitePool) {
 
     assert_eq!(balance(&pool, from).await, dec!(60));
     assert_eq!(balance(&pool, to).await, dec!(40));
-    let incoming = list_transactions(&pool, to).await.unwrap();
-    let outgoing = list_transactions(&pool, from).await.unwrap();
+    let incoming = list_transctions_in_account(&pool, to).await.unwrap();
+    let outgoing = list_transctions_in_account(&pool, from).await.unwrap();
     let link = incoming[0].transfer_id;
     assert!(link.is_some());
     assert!(outgoing.iter().any(|t| t.transfer_id == link));
@@ -264,7 +264,10 @@ async fn cannot_convert_more_than_the_balance(pool: SqlitePool) {
     let result = convert(&pool, id, cad(dec!(100)), usd).await;
 
     assert!(matches!(result, Err(Error::InsufficientFunds)));
-    assert_eq!(list_transactions(&pool, id).await.unwrap().len(), 1);
+    assert_eq!(
+        list_transctions_in_account(&pool, id).await.unwrap().len(),
+        1
+    );
 }
 
 #[sqlx::test]

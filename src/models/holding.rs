@@ -20,6 +20,9 @@ impl Holding {
     }
 
     pub fn apply_buy(&mut self, quantity: Decimal, cost: Money) -> Result<()> {
+        if quantity <= Decimal::ZERO {
+            return Err(Error::InvalidAmount);
+        }
         if cost.currency != self.cost_basis.currency {
             return Err(Error::CurrencyMismatch {
                 expected: self.cost_basis.currency,
