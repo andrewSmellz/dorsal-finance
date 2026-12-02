@@ -3,8 +3,8 @@
 
 use dorsal_finance::{
     models::{Account, AccountKind, CashKind, Currency, Money},
-    queries::{account::insert_account, transaction::insert_cash_flow},
-    utils::balance::account_balance,
+    portfolio::account_balance,
+    queries::{insert_account, insert_cash_flow},
 };
 use rust_decimal::Decimal;
 use sqlx::SqlitePool;

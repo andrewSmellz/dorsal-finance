@@ -1,4 +1,4 @@
-use dorsal_finance::{db, models::Currency, utils::balance::net_worth};
+use dorsal_finance::{db, models::Currency, portfolio::net_worth};
 use yahoo_finance_api as yahoo;
 
 #[tokio::main]

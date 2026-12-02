@@ -1,14 +1,8 @@
 use crate::error::{Error, Result};
-use crate::models::TransactionKind::*;
-use crate::models::holding::Holding;
 use crate::models::{Currency, Money};
-use crate::queries::transaction::get_all_transctions_in_account;
 use rust_decimal::Decimal;
 use rust_decimal::prelude::FromPrimitive;
-use std::collections::BTreeMap;
-use std::sync::Arc;
 use time::OffsetDateTime;
-use uuid::Uuid;
 use yahoo_finance_api as yahoo;
 
 pub async fn get_price_by_ticker(
@@ -45,37 +39,27 @@ pub async fn get_price_by_ticker(
     Ok((Money::new(price / divisor, currency), time))
 }
 
-pub async fn account_holdings<'e, E>(exec: E, account_id: Uuid) -> Result<Vec<Holding>>
-where
-    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
-{
-    let mut txs = get_all_transctions_in_account(exec, account_id).await?;
-    txs.reverse();
-
-    //key is ticker, the value is the total holdings of that ticket
-    //loop through all the transactions and calculate how many of whatever ticker fund is owned
-    let mut map: BTreeMap<Arc<str>, Holding> = BTreeMap::new();
-
-    for tx in &txs {
-        let Some(position) = &tx.position else {
-            continue;
-        };
-        let holding = map
-            .entry(Arc::clone(&position.ticker))
-            .or_insert_with(|| Holding::new(Arc::clone(&position.ticker), tx.amount.currency));
-        match tx.kind {
-            Buy => {
-                holding.apply_buy(position.quantity, tx.amount)?;
-            }
-            Sell => {
-                holding.apply_sell(position.quantity)?;
-            }
-            _ => {}
-        }
+pub async fn get_fx_rate(
+    provider: &yahoo::YahooConnector,
+    from: Currency,
+    to: Currency,
+) -> Result<Decimal> {
+    if from == to {
+        return Ok(Decimal::ONE);
     }
+    let usd_to = usd_rate(provider, to).await?;
+    let usd_from = usd_rate(provider, from).await?;
+    if usd_from.is_zero() {
+        return Err(Error::NoPrice(format!("USD{}=X", from)));
+    }
+    Ok(usd_to / usd_from)
+}
 
-    Ok(map
-        .into_values()
-        .filter(|h| h.position.quantity > Decimal::ZERO)
-        .collect())
+async fn usd_rate(provider: &yahoo::YahooConnector, c: Currency) -> Result<Decimal> {
+    // how many `c` you get for 1 USD
+    if c == Currency::USD {
+        return Ok(Decimal::ONE);
+    }
+    let (price, _) = get_price_by_ticker(provider, &format!("USD{}=X", c)).await?;
+    Ok(price.value)
 }

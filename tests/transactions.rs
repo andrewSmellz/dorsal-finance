@@ -4,15 +4,11 @@ use common::{account, balance, cad, deposit, seed_buy};
 use dorsal_finance::{
     error::Error,
     models::{Account, AccountKind, CashKind, Currency, Money, Position},
+    portfolio::{account_balance, account_holdings},
     queries::{
-        account::insert_account,
-        category::{create_category, set_category_archived},
-        transaction::{
-            get_all_transctions_in_account, insert_cash_flow, insert_conversion, insert_sell,
-            insert_transfer,
-        },
+        create_category, get_all_transctions_in_account, insert_account, insert_cash_flow,
+        insert_conversion, insert_sell, insert_transfer, set_category_archived,
     },
-    utils::{balance::account_balance, holding::account_holdings},
 };
 use rust_decimal::{Decimal, dec};
 use sqlx::SqlitePool;

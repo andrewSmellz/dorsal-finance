@@ -3,13 +3,10 @@ mod common;
 use common::{account, cad, deposit};
 use dorsal_finance::{
     error::Error,
-    models::{CashKind, Category, CategoryId, category::category_path},
+    models::{CashKind, Category, CategoryId, category_path},
     queries::{
-        category::{
-            create_category, delete_category, get_all_categories, move_category, rename_category,
-            set_category_archived,
-        },
-        transaction::insert_cash_flow,
+        create_category, delete_category, get_all_categories, insert_cash_flow, move_category,
+        rename_category, set_category_archived,
     },
 };
 use rust_decimal::dec;

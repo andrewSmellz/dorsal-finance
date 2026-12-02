@@ -1,14 +1,14 @@
 use crate::error::{Error, Result};
-use crate::models::currency::Currency;
+use crate::models::Currency;
 use crate::queries::account::get_account_by_id;
 use crate::queries::category::ensure_category;
 use crate::{
+    market_data::get_price_by_ticker,
     models::{
         CashKind, CategoryId, Money, Position, Transaction,
         TransactionKind::{self, Buy, Sell, TransferIn, TransferOut},
     },
-    utils::balance::account_balance,
-    utils::holding::get_price_by_ticker,
+    portfolio::account_balance,
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;

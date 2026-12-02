@@ -1,5 +1,5 @@
 use crate::error::{Error, Result};
-use crate::models::category::validate_name;
+use crate::models::validate_name;
 use crate::models::{Category, CategoryId};
 use sqlx::SqlitePool;
 use uuid::Uuid;

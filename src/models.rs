@@ -1,9 +1,13 @@
-pub mod account;
-pub mod category;
-pub mod currency;
-pub mod holding;
-pub mod transaction;
+mod account;
+mod category;
+mod currency;
+mod holding;
+mod transaction;
+
 pub use account::{Account, AccountKind};
-pub use category::{Category, CategoryId};
+pub use category::{Category, CategoryId, category_path};
 pub use currency::Currency;
+pub use holding::Holding;
 pub use transaction::{CashKind, Money, Position, Transaction, TransactionKind};
+
+pub(crate) use category::validate_name;

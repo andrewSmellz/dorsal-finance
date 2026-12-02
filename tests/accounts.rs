@@ -2,7 +2,7 @@ mod common;
 
 use dorsal_finance::{
     models::{Account, AccountKind},
-    queries::account::{get_account_by_id, get_all_accounts, insert_account},
+    queries::{get_account_by_id, get_all_accounts, insert_account},
 };
 use sqlx::SqlitePool;
 
