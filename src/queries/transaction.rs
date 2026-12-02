@@ -65,7 +65,7 @@ async fn ensure_funds(
     Ok(())
 }
 
-pub async fn list_transctions_in_account<'e, E>(
+pub async fn get_all_transctions_in_account<'e, E>(
     exec: E,
     account_id: Uuid,
 ) -> Result<Vec<Transaction>>
@@ -111,7 +111,7 @@ where
         .collect()
 }
 
-pub async fn list_all_transactions<'e, E>(exec: E) -> Result<Vec<Transaction>>
+pub async fn get_all_transactions<'e, E>(exec: E) -> Result<Vec<Transaction>>
 where
     E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
 {
@@ -153,7 +153,7 @@ where
         .collect()
 }
 
-pub async fn transfer(pool: &SqlitePool, from: Uuid, to: Uuid, amount: Money) -> Result<()> {
+pub async fn insert_transfer(pool: &SqlitePool, from: Uuid, to: Uuid, amount: Money) -> Result<()> {
     if to == from {
         return Err(Error::SameAccount);
     }
@@ -176,7 +176,12 @@ pub async fn transfer(pool: &SqlitePool, from: Uuid, to: Uuid, amount: Money) ->
     Ok(())
 }
 
-pub async fn convert(pool: &SqlitePool, account_id: Uuid, from: Money, to: Money) -> Result<()> {
+pub async fn insert_conversion(
+    pool: &SqlitePool,
+    account_id: Uuid,
+    from: Money,
+    to: Money,
+) -> Result<()> {
     if from.value <= Decimal::ZERO || to.value <= Decimal::ZERO {
         return Err(Error::InvalidAmount);
     }
@@ -197,7 +202,7 @@ pub async fn convert(pool: &SqlitePool, account_id: Uuid, from: Money, to: Money
     Ok(())
 }
 
-pub async fn cash_flow(
+pub async fn insert_cash_flow(
     pool: &SqlitePool,
     account_id: Uuid,
     kind: CashKind,
@@ -238,7 +243,7 @@ pub async fn cash_flow(
     Ok(())
 }
 
-pub async fn buy(
+pub async fn insert_buy(
     pool: &SqlitePool,
     provider: &yahoo::YahooConnector,
     account_id: Uuid,
@@ -323,7 +328,7 @@ where
     Ok(held)
 }
 
-pub async fn sell(
+pub async fn insert_sell(
     pool: &SqlitePool,
     account_id: Uuid,
     position: Position,

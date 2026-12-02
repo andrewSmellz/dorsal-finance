@@ -60,7 +60,7 @@ pub async fn create_category(
 }
 
 /// Flat list of every category; build the tree (or paths) from `parent_id`.
-pub async fn list_categories<'e, E>(exec: E, include_archived: bool) -> Result<Vec<Category>>
+pub async fn get_all_categories<'e, E>(exec: E, include_archived: bool) -> Result<Vec<Category>>
 where
     E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
 {

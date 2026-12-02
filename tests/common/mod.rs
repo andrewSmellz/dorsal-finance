@@ -3,7 +3,7 @@
 
 use dorsal_finance::{
     models::{Account, AccountKind, CashKind, Currency, Money},
-    queries::{account::insert_account, transaction::cash_flow},
+    queries::{account::insert_account, transaction::insert_cash_flow},
     utils::balance::account_balance,
 };
 use rust_decimal::Decimal;
@@ -22,7 +22,7 @@ pub async fn account(pool: &SqlitePool, name: &str) -> Uuid {
 }
 
 pub async fn deposit(pool: &SqlitePool, id: Uuid, value: Decimal) {
-    cash_flow(pool, id, CashKind::Deposit, None, cad(value), None)
+    insert_cash_flow(pool, id, CashKind::Deposit, None, cad(value), None)
         .await
         .unwrap();
 }

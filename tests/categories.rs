@@ -6,10 +6,10 @@ use dorsal_finance::{
     models::{CashKind, Category, CategoryId, category::category_path},
     queries::{
         category::{
-            create_category, delete_category, list_categories, move_category, rename_category,
+            create_category, delete_category, get_all_categories, move_category, rename_category,
             set_category_archived,
         },
-        transaction::cash_flow,
+        transaction::insert_cash_flow,
     },
 };
 use rust_decimal::dec;
@@ -20,7 +20,7 @@ async fn create(pool: &SqlitePool, parent: Option<CategoryId>, name: &str) -> Ca
 }
 
 async fn find(pool: &SqlitePool, id: CategoryId) -> Category {
-    let all = list_categories(pool, true).await.unwrap();
+    let all = get_all_categories(pool, true).await.unwrap();
     all.into_iter().find(|c| c.id == id).unwrap()
 }
 
@@ -42,7 +42,7 @@ async fn path_follows_the_parent_chain(pool: SqlitePool) {
     let travel = create(&pool, None, "Travel").await;
     let hotels = create(&pool, Some(travel), "  Hotels ").await;
 
-    let all = list_categories(&pool, true).await.unwrap();
+    let all = get_all_categories(&pool, true).await.unwrap();
 
     assert_eq!(
         category_path(&all, hotels).as_deref(),
@@ -91,7 +91,7 @@ async fn cannot_delete_a_used_category(pool: SqlitePool) {
     let id = account(&pool, "Chequing").await;
     deposit(&pool, id, dec!(100)).await;
     let a = create(&pool, None, "A").await;
-    cash_flow(&pool, id, CashKind::Expense, Some(a), cad(dec!(1)), None)
+    insert_cash_flow(&pool, id, CashKind::Expense, Some(a), cad(dec!(1)), None)
         .await
         .unwrap();
 
@@ -106,7 +106,7 @@ async fn unused_category_can_be_deleted(pool: SqlitePool) {
 
     delete_category(&pool, a).await.unwrap();
 
-    let all = list_categories(&pool, true).await.unwrap();
+    let all = get_all_categories(&pool, true).await.unwrap();
     assert!(all.iter().all(|c| c.id != a));
 }
 

@@ -2,7 +2,7 @@ use crate::error::{Error, Result};
 use crate::models::TransactionKind::*;
 use crate::models::holding::Holding;
 use crate::models::{Currency, Money};
-use crate::queries::transaction::list_transctions_in_account;
+use crate::queries::transaction::get_all_transctions_in_account;
 use rust_decimal::Decimal;
 use rust_decimal::prelude::FromPrimitive;
 use std::collections::BTreeMap;
@@ -49,7 +49,7 @@ pub async fn account_holdings<'e, E>(exec: E, account_id: Uuid) -> Result<Vec<Ho
 where
     E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
 {
-    let mut txs = list_transctions_in_account(exec, account_id).await?;
+    let mut txs = get_all_transctions_in_account(exec, account_id).await?;
     txs.reverse();
 
     //key is ticker, the value is the total holdings of that ticket
