@@ -3,7 +3,7 @@
 
 use dorsal_finance::{
     models::{Account, AccountKind, CashKind, Currency, Money},
-    queries::{account::make_account, transaction::cash_flow},
+    queries::{account::insert_account, transaction::cash_flow},
     utils::balance::account_balance,
 };
 use rust_decimal::Decimal;
@@ -17,7 +17,7 @@ pub fn cad(value: Decimal) -> Money {
 pub async fn account(pool: &SqlitePool, name: &str) -> Uuid {
     let account = Account::new(name.into(), AccountKind::Chequing);
     let id = account.id;
-    make_account(pool, account).await.unwrap();
+    insert_account(pool, account).await.unwrap();
     id
 }
 

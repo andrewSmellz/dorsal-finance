@@ -5,7 +5,7 @@ use dorsal_finance::{
     error::Error,
     models::{Account, AccountKind, CashKind, Currency, Money, Position},
     queries::{
-        account::make_account,
+        account::insert_account,
         category::{create_category, set_category_archived},
         transaction::{cash_flow, convert, list_transctions_in_account, sell, transfer},
     },
@@ -70,8 +70,8 @@ async fn allow_negative_overrides_the_account_kind(pool: SqlitePool) {
         Account::new("Overdraft".into(), AccountKind::Chequing).with_allow_negative(true);
     let card = Account::new("Card".into(), AccountKind::CreditCard).with_allow_negative(false);
     let (chequing_id, card_id) = (chequing.id, card.id);
-    make_account(&pool, chequing).await.unwrap();
-    make_account(&pool, card).await.unwrap();
+    insert_account(&pool, chequing).await.unwrap();
+    insert_account(&pool, card).await.unwrap();
     let amount = cad(dec!(5));
 
     cash_flow(&pool, chequing_id, CashKind::Withdrawal, None, amount, None)

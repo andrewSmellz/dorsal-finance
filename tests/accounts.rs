@@ -2,7 +2,7 @@ mod common;
 
 use dorsal_finance::{
     models::{Account, AccountKind},
-    queries::account::{get_account_by_id, get_all_accounts, make_account},
+    queries::account::{get_account_by_id, get_all_accounts, insert_account},
 };
 use sqlx::SqlitePool;
 
@@ -26,7 +26,7 @@ async fn every_account_kind_round_trips(pool: SqlitePool) {
         let account = Account::new(format!("account {i}"), kind);
         let id = account.id;
         let expected = format!("{account:?}");
-        make_account(&pool, account).await.unwrap();
+        insert_account(&pool, account).await.unwrap();
 
         let stored = get_account_by_id(&pool, id).await.unwrap().unwrap();
 
@@ -40,7 +40,7 @@ async fn duplicate_names_are_rejected(pool: SqlitePool) {
     common::account(&pool, "Chequing").await;
 
     let again = Account::new("Chequing".into(), AccountKind::Saving);
-    let result = make_account(&pool, again).await;
+    let result = insert_account(&pool, again).await;
 
     assert!(result.is_err());
 }
