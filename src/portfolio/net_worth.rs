@@ -1,15 +1,14 @@
 use super::{account_balance_by_currency, account_holdings};
 use crate::error::Result;
-use crate::market_data::{get_fx_rate, get_price_by_ticker};
+use crate::market_data::{PriceProvider, get_fx_rate};
 use crate::models::Currency;
 use crate::queries::get_all_accounts;
 use rust_decimal::Decimal;
 use sqlx::SqlitePool;
-use yahoo_finance_api as yahoo;
 
 pub async fn net_worth(
     pool: &SqlitePool,
-    provider: &yahoo::YahooConnector,
+    provider: &impl PriceProvider,
     base: Currency,
 ) -> Result<Decimal> {
     let accounts = get_all_accounts(pool).await?;
@@ -35,8 +34,7 @@ pub async fn net_worth(
                 holding.position.ticker, holding.position.quantity
             );
 
-            let (price, timestamp) =
-                get_price_by_ticker(provider, holding.position.ticker.as_ref()).await?;
+            let (price, timestamp) = provider.price(holding.position.ticker.as_ref()).await?;
             println!(
                 "at {}, the price of {} was {} {}",
                 timestamp, holding.position.ticker, price.value, price.currency

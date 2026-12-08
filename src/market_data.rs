@@ -5,6 +5,16 @@ use rust_decimal::prelude::FromPrimitive;
 use time::OffsetDateTime;
 use yahoo_finance_api as yahoo;
 
+pub trait PriceProvider: Send + Sync {
+    fn price(&self, ticker: &str) -> impl Future<Output = Result<(Money, OffsetDateTime)>> + Send;
+}
+
+impl PriceProvider for yahoo::YahooConnector {
+    async fn price(&self, ticker: &str) -> Result<(Money, OffsetDateTime)> {
+        get_price_by_ticker(self, ticker).await
+    }
+}
+
 pub async fn get_price_by_ticker(
     provider: &yahoo::YahooConnector,
     ticker: &str,
@@ -40,7 +50,7 @@ pub async fn get_price_by_ticker(
 }
 
 pub async fn get_fx_rate(
-    provider: &yahoo::YahooConnector,
+    provider: &impl PriceProvider,
     from: Currency,
     to: Currency,
 ) -> Result<Decimal> {
@@ -55,11 +65,11 @@ pub async fn get_fx_rate(
     Ok(usd_to / usd_from)
 }
 
-async fn usd_rate(provider: &yahoo::YahooConnector, c: Currency) -> Result<Decimal> {
+async fn usd_rate(provider: &impl PriceProvider, c: Currency) -> Result<Decimal> {
     // how many `c` you get for 1 USD
     if c == Currency::USD {
         return Ok(Decimal::ONE);
     }
-    let (price, _) = get_price_by_ticker(provider, &format!("USD{}=X", c)).await?;
+    let (price, _) = provider.price(&format!("USD{}=X", c)).await?;
     Ok(price.value)
 }

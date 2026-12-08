@@ -3,7 +3,7 @@ use crate::models::Currency;
 use crate::queries::account::get_account_by_id;
 use crate::queries::category::ensure_category;
 use crate::{
-    market_data::get_price_by_ticker,
+    market_data::PriceProvider,
     models::{
         AccountKind, CashKind, CategoryId, Money, Position, Transaction,
         TransactionKind::{self, Buy, Sell, TransferIn, TransferOut},
@@ -14,7 +14,6 @@ use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use sqlx::SqlitePool;
 use uuid::Uuid;
-use yahoo_finance_api as yahoo;
 
 async fn insert_transaction<'e, E>(exec: E, tx: Transaction) -> Result<()>
 where
@@ -412,7 +411,7 @@ pub async fn insert_cash_flow(
 
 pub async fn insert_buy(
     pool: &SqlitePool,
-    provider: &yahoo::YahooConnector,
+    provider: &impl PriceProvider,
     account_id: Uuid,
     position: Position,
     total_cost: Money,
@@ -441,12 +440,7 @@ pub async fn insert_buy(
 
     let listing = match maybe_cached_currency {
         Some(currency) => currency,
-        None => {
-            get_price_by_ticker(provider, &position.ticker)
-                .await?
-                .0
-                .currency
-        }
+        None => provider.price(&position.ticker).await?.0.currency,
     };
     if listing != total_cost.currency {
         return Err(Error::CurrencyMismatch {
