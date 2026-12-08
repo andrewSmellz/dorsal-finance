@@ -5,7 +5,7 @@ use crate::queries::category::ensure_category;
 use crate::{
     market_data::get_price_by_ticker,
     models::{
-        CashKind, CategoryId, Money, Position, Transaction,
+        AccountKind, CashKind, CategoryId, Money, Position, Transaction,
         TransactionKind::{self, Buy, Sell, TransferIn, TransferOut},
     },
     portfolio::account_balance,
@@ -47,6 +47,50 @@ fn parse_position(ticker: Option<String>, quantity: Option<&str>) -> Result<Opti
         (Some(ticker), Some(q)) => Ok(Some(Position::new(ticker, parse_decimal(q)?))),
         _ => Ok(None),
     }
+}
+
+pub async fn get_transaction_by_id<'e, E>(
+    exec: E,
+    transaction_id: Uuid,
+) -> Result<Option<Transaction>>
+where
+    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
+    let row = sqlx::query!(
+        r#"SELECT id as "id!: Uuid",
+                  transfer_id as "transfer_id: Uuid",
+                  account_id as "account_id!: Uuid",
+                  kind as "kind!: TransactionKind",
+                  category_id as "category_id: CategoryId",
+                  amount as "amount!",
+                  currency as "currency!: Currency",
+                  ticker,
+                  quantity,
+                  occurred_on as "occurred_on!: NaiveDate",
+                  created_at as "created_at!: DateTime<Utc>",
+                  note
+           FROM transactions
+           WHERE id = ?"#,
+        transaction_id
+    )
+    .fetch_optional(exec)
+    .await?;
+
+    row.map(|t| {
+        Ok(Transaction {
+            id: t.id,
+            transfer_id: t.transfer_id,
+            account_id: t.account_id,
+            kind: t.kind,
+            category: t.category_id,
+            amount: Money::new(parse_decimal(&t.amount)?, t.currency),
+            position: parse_position(t.ticker, t.quantity.as_deref())?,
+            occurred_on: t.occurred_on,
+            created_at: t.created_at,
+            note: t.note,
+        })
+    })
+    .transpose()
 }
 
 async fn ensure_funds(
@@ -200,6 +244,60 @@ pub async fn insert_conversion(
 
     tx.commit().await?;
     Ok(())
+}
+
+async fn insert_physical_cash_movement(
+    pool: &SqlitePool,
+    from: Uuid,
+    to: Uuid,
+    amount: Money,
+    from_is_cash: bool,
+) -> Result<()> {
+    if amount.value <= Decimal::ZERO {
+        return Err(Error::InvalidAmount);
+    }
+
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+
+    for (id, should_be_cash) in [(from, from_is_cash), (to, !from_is_cash)] {
+        let account = get_account_by_id(&mut *tx, id)
+            .await?
+            .ok_or(Error::AccountNotFound(id))?;
+        if matches!(account.kind, AccountKind::Cash) != should_be_cash {
+            return Err(Error::WrongAccountKind(id));
+        }
+    }
+    ensure_funds(&mut tx, from, amount).await?;
+
+    let transfer_id = Uuid::new_v4();
+    let from_tx =
+        Transaction::new(from, TransactionKind::Withdrawal, amount).with_transfer_id(transfer_id);
+    let to_tx =
+        Transaction::new(to, TransactionKind::Deposit, amount).with_transfer_id(transfer_id);
+
+    insert_transaction(&mut *tx, from_tx).await?;
+    insert_transaction(&mut *tx, to_tx).await?;
+
+    tx.commit().await?;
+    Ok(())
+}
+
+pub async fn insert_physical_cash_withdrawal(
+    pool: &SqlitePool,
+    from: Uuid,
+    cash: Uuid,
+    amount: Money,
+) -> Result<()> {
+    insert_physical_cash_movement(pool, from, cash, amount, false).await
+}
+
+pub async fn insert_physical_cash_deposit(
+    pool: &SqlitePool,
+    cash: Uuid,
+    to: Uuid,
+    amount: Money,
+) -> Result<()> {
+    insert_physical_cash_movement(pool, cash, to, amount, true).await
 }
 
 pub async fn insert_cash_flow(

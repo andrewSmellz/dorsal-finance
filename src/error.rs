@@ -77,4 +77,7 @@ pub enum Error {
 
     #[error("cannot convert a currency into itself")]
     SameCurrency,
+
+    #[error("account {0} is the wrong kind for a cash deposit or withdrawal")]
+    WrongAccountKind(uuid::Uuid),
 }

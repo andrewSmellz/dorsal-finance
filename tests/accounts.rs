@@ -19,6 +19,7 @@ async fn every_account_kind_round_trips(pool: SqlitePool) {
         Saving,
         CreditCard,
         Loan,
+        Cash,
     ];
     let count = kinds.len();
 

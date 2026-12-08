@@ -18,6 +18,7 @@ pub enum AccountKind {
     Saving,
     CreditCard,
     Loan,
+    Cash,
 }
 
 impl Account {
@@ -59,6 +60,7 @@ mod tests {
             (Saving, false),
             (CreditCard, true),
             (Loan, true),
+            (Cash, false),
         ];
 
         for (kind, expected) in cases {

@@ -59,6 +59,24 @@ pub async fn create_category(
     Ok(category)
 }
 
+pub async fn get_category_by_id<'e, E>(exec: E, category_id: CategoryId) -> Result<Option<Category>>
+where
+    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
+    Ok(sqlx::query_as!(
+        Category,
+        r#"SELECT id as "id!: CategoryId",
+                  parent_id as "parent_id: CategoryId",
+                  name as "name!",
+                  archived as "archived!: bool"
+           FROM categories
+           WHERE id = ?"#,
+        category_id
+    )
+    .fetch_optional(exec)
+    .await?)
+}
+
 /// Flat list of every category; build the tree (or paths) from `parent_id`.
 pub async fn get_all_categories<'e, E>(exec: E, include_archived: bool) -> Result<Vec<Category>>
 where
