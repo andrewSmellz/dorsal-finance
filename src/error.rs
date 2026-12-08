@@ -80,4 +80,7 @@ pub enum Error {
 
     #[error("account {0} is the wrong kind for a cash deposit or withdrawal")]
     WrongAccountKind(uuid::Uuid),
+
+    #[error("this account already has an opening balance in {0}")]
+    DuplicateOpeningBalance(Currency),
 }

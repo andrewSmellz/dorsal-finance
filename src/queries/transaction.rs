@@ -197,7 +197,14 @@ where
         .collect()
 }
 
-pub async fn insert_transfer(pool: &SqlitePool, from: Uuid, to: Uuid, amount: Money) -> Result<()> {
+pub async fn insert_transfer(
+    pool: &SqlitePool,
+    from: Uuid,
+    to: Uuid,
+    amount: Money,
+    occurred_on: NaiveDate,
+    note: Option<&str>,
+) -> Result<Uuid> {
     if to == from {
         return Err(Error::SameAccount);
     }
@@ -210,14 +217,20 @@ pub async fn insert_transfer(pool: &SqlitePool, from: Uuid, to: Uuid, amount: Mo
     ensure_funds(&mut tx, from, amount).await?;
 
     let transfer_id = Uuid::new_v4();
-    let from_tx = Transaction::new(from, TransferOut, amount).with_transfer_id(transfer_id);
-    let to_tx = Transaction::new(to, TransferIn, amount).with_transfer_id(transfer_id);
+    let from_tx = Transaction::new(from, TransferOut, amount)
+        .with_transfer_id(transfer_id)
+        .with_occurred_on(occurred_on)
+        .with_optional_note(note);
+    let to_tx = Transaction::new(to, TransferIn, amount)
+        .with_transfer_id(transfer_id)
+        .with_occurred_on(occurred_on)
+        .with_optional_note(note);
 
     insert_transaction(&mut *tx, from_tx).await?;
     insert_transaction(&mut *tx, to_tx).await?;
 
     tx.commit().await?;
-    Ok(())
+    Ok(transfer_id)
 }
 
 pub async fn insert_conversion(
@@ -225,7 +238,9 @@ pub async fn insert_conversion(
     account_id: Uuid,
     from: Money,
     to: Money,
-) -> Result<()> {
+    occurred_on: NaiveDate,
+    note: Option<&str>,
+) -> Result<Uuid> {
     if from.value <= Decimal::ZERO || to.value <= Decimal::ZERO {
         return Err(Error::InvalidAmount);
     }
@@ -236,14 +251,20 @@ pub async fn insert_conversion(
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     ensure_funds(&mut tx, account_id, from).await?;
     let transfer_id = Uuid::new_v4();
-    let from_tx = Transaction::new(account_id, TransferOut, from).with_transfer_id(transfer_id);
-    let to_tx = Transaction::new(account_id, TransferIn, to).with_transfer_id(transfer_id);
+    let from_tx = Transaction::new(account_id, TransferOut, from)
+        .with_transfer_id(transfer_id)
+        .with_occurred_on(occurred_on)
+        .with_optional_note(note);
+    let to_tx = Transaction::new(account_id, TransferIn, to)
+        .with_transfer_id(transfer_id)
+        .with_occurred_on(occurred_on)
+        .with_optional_note(note);
 
     insert_transaction(&mut *tx, from_tx).await?;
     insert_transaction(&mut *tx, to_tx).await?;
 
     tx.commit().await?;
-    Ok(())
+    Ok(transfer_id)
 }
 
 async fn insert_physical_cash_movement(
@@ -252,7 +273,9 @@ async fn insert_physical_cash_movement(
     to: Uuid,
     amount: Money,
     from_is_cash: bool,
-) -> Result<()> {
+    occurred_on: NaiveDate,
+    note: Option<&str>,
+) -> Result<Uuid> {
     if amount.value <= Decimal::ZERO {
         return Err(Error::InvalidAmount);
     }
@@ -270,16 +293,20 @@ async fn insert_physical_cash_movement(
     ensure_funds(&mut tx, from, amount).await?;
 
     let transfer_id = Uuid::new_v4();
-    let from_tx =
-        Transaction::new(from, TransactionKind::Withdrawal, amount).with_transfer_id(transfer_id);
-    let to_tx =
-        Transaction::new(to, TransactionKind::Deposit, amount).with_transfer_id(transfer_id);
+    let from_tx = Transaction::new(from, TransactionKind::Withdrawal, amount)
+        .with_transfer_id(transfer_id)
+        .with_occurred_on(occurred_on)
+        .with_optional_note(note);
+    let to_tx = Transaction::new(to, TransactionKind::Deposit, amount)
+        .with_transfer_id(transfer_id)
+        .with_occurred_on(occurred_on)
+        .with_optional_note(note);
 
     insert_transaction(&mut *tx, from_tx).await?;
     insert_transaction(&mut *tx, to_tx).await?;
 
     tx.commit().await?;
-    Ok(())
+    Ok(transfer_id)
 }
 
 pub async fn insert_physical_cash_withdrawal(
@@ -287,8 +314,10 @@ pub async fn insert_physical_cash_withdrawal(
     from: Uuid,
     cash: Uuid,
     amount: Money,
-) -> Result<()> {
-    insert_physical_cash_movement(pool, from, cash, amount, false).await
+    occurred_on: NaiveDate,
+    note: Option<&str>,
+) -> Result<Uuid> {
+    insert_physical_cash_movement(pool, from, cash, amount, false, occurred_on, note).await
 }
 
 pub async fn insert_physical_cash_deposit(
@@ -296,8 +325,47 @@ pub async fn insert_physical_cash_deposit(
     cash: Uuid,
     to: Uuid,
     amount: Money,
-) -> Result<()> {
-    insert_physical_cash_movement(pool, cash, to, amount, true).await
+    occurred_on: NaiveDate,
+    note: Option<&str>,
+) -> Result<Uuid> {
+    insert_physical_cash_movement(pool, cash, to, amount, true, occurred_on, note).await
+}
+
+/// What an account held when tracking started. Negative means money owed,
+/// which only accounts that allow going negative can have.
+pub async fn insert_opening_balance(
+    pool: &SqlitePool,
+    account_id: Uuid,
+    amount: Money,
+    as_of: NaiveDate,
+    note: Option<&str>,
+) -> Result<Uuid> {
+    if amount.value.is_zero() {
+        return Err(Error::InvalidAmount);
+    }
+
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+
+    let account = get_account_by_id(&mut *tx, account_id)
+        .await?
+        .ok_or(Error::AccountNotFound(account_id))?;
+    if amount.value < Decimal::ZERO && !account.allow_negative {
+        return Err(Error::InsufficientFunds);
+    }
+
+    let t = Transaction::new(account_id, TransactionKind::OpeningBalance, amount)
+        .with_occurred_on(as_of)
+        .with_optional_note(note);
+    let id = t.id;
+    match insert_transaction(&mut *tx, t).await {
+        Err(Error::Db(sqlx::Error::Database(e))) if e.is_unique_violation() => {
+            return Err(Error::DuplicateOpeningBalance(amount.currency));
+        }
+        other => other?,
+    }
+
+    tx.commit().await?;
+    Ok(id)
 }
 
 pub async fn insert_cash_flow(
@@ -306,8 +374,9 @@ pub async fn insert_cash_flow(
     kind: CashKind,
     category: Option<CategoryId>,
     amount: Money,
+    occurred_on: NaiveDate,
     note: Option<&str>,
-) -> Result<()> {
+) -> Result<Uuid> {
     if amount.value <= Decimal::ZERO {
         return Err(Error::InvalidAmount);
     }
@@ -329,16 +398,16 @@ pub async fn insert_cash_flow(
         ensure_funds(&mut tx, account_id, amount).await?;
     }
 
-    let mut t = Transaction::new(account_id, kind.into(), amount);
+    let mut t = Transaction::new(account_id, kind.into(), amount)
+        .with_occurred_on(occurred_on)
+        .with_optional_note(note);
     if let Some(c) = category {
         t = t.with_category(c);
     }
-    if let Some(n) = note {
-        t = t.with_note(n);
-    }
+    let id = t.id;
     insert_transaction(&mut *tx, t).await?;
     tx.commit().await?;
-    Ok(())
+    Ok(id)
 }
 
 pub async fn insert_buy(
@@ -347,7 +416,9 @@ pub async fn insert_buy(
     account_id: Uuid,
     position: Position,
     total_cost: Money,
-) -> Result<()> {
+    occurred_on: NaiveDate,
+    note: Option<&str>,
+) -> Result<Uuid> {
     if position.quantity <= Decimal::ZERO {
         return Err(Error::InvalidAmount);
     }
@@ -388,20 +459,34 @@ pub async fn insert_buy(
 
     ensure_funds(&mut tx, account_id, total_cost).await?;
 
-    let t = Transaction::new(account_id, Buy, total_cost).with_position(position);
+    let t = Transaction::new(account_id, Buy, total_cost)
+        .with_position(position)
+        .with_occurred_on(occurred_on)
+        .with_optional_note(note);
+    let id = t.id;
     insert_transaction(&mut *tx, t).await?;
     tx.commit().await?;
-    Ok(())
+    Ok(id)
 }
 
-async fn held_quantity<'e, E>(exec: E, account_id: Uuid, ticker: &str) -> Result<Decimal>
+/// Shares that can be sold on `date` without leaving that sale or any later one short.
+async fn sellable_quantity<'e, E>(
+    exec: E,
+    account_id: Uuid,
+    ticker: &str,
+    date: NaiveDate,
+) -> Result<Decimal>
 where
     E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
 {
+    // same order that account_holdings replays in
     let rows = sqlx::query!(
-        r#"SELECT kind as "kind!: TransactionKind", quantity
+        r#"SELECT kind as "kind!: TransactionKind",
+                  quantity,
+                  occurred_on as "occurred_on!: NaiveDate"
            FROM transactions
-           WHERE account_id = ? AND ticker = ? AND kind IN ('buy', 'sell')"#,
+           WHERE account_id = ? AND ticker = ? AND kind IN ('buy', 'sell')
+           ORDER BY occurred_on, created_at"#,
         account_id,
         ticker
     )
@@ -409,6 +494,7 @@ where
     .await?;
 
     let mut held = Decimal::ZERO;
+    let mut sellable = Decimal::ZERO;
 
     for row in rows.iter() {
         let quantity = parse_decimal(
@@ -422,8 +508,14 @@ where
             Sell => held -= quantity,
             _ => {}
         }
+
+        if row.occurred_on <= date {
+            sellable = held;
+        } else {
+            sellable = sellable.min(held);
+        }
     }
-    Ok(held)
+    Ok(sellable)
 }
 
 pub async fn insert_sell(
@@ -431,7 +523,9 @@ pub async fn insert_sell(
     account_id: Uuid,
     position: Position,
     total_return: Money,
-) -> Result<()> {
+    occurred_on: NaiveDate,
+    note: Option<&str>,
+) -> Result<Uuid> {
     if position.quantity <= Decimal::ZERO {
         return Err(Error::InvalidAmount);
     }
@@ -441,7 +535,7 @@ pub async fn insert_sell(
 
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
 
-    let held = held_quantity(&mut *tx, account_id, &position.ticker).await?;
+    let held = sellable_quantity(&mut *tx, account_id, &position.ticker, occurred_on).await?;
     if held < position.quantity {
         return Err(Error::InsufficientShares {
             ticker: position.ticker,
@@ -450,8 +544,12 @@ pub async fn insert_sell(
         });
     }
 
-    let t = Transaction::new(account_id, Sell, total_return).with_position(position);
+    let t = Transaction::new(account_id, Sell, total_return)
+        .with_position(position)
+        .with_occurred_on(occurred_on)
+        .with_optional_note(note);
+    let id = t.id;
     insert_transaction(&mut *tx, t).await?;
     tx.commit().await?;
-    Ok(())
+    Ok(id)
 }

@@ -1,6 +1,6 @@
 mod common;
 
-use common::{account, cad, deposit};
+use common::{account, cad, day, deposit};
 use dorsal_finance::{
     error::Error,
     models::{CashKind, Category, CategoryId, category_path},
@@ -88,9 +88,17 @@ async fn cannot_delete_a_used_category(pool: SqlitePool) {
     let id = account(&pool, "Chequing").await;
     deposit(&pool, id, dec!(100)).await;
     let a = create(&pool, None, "A").await;
-    insert_cash_flow(&pool, id, CashKind::Expense, Some(a), cad(dec!(1)), None)
-        .await
-        .unwrap();
+    insert_cash_flow(
+        &pool,
+        id,
+        CashKind::Expense,
+        Some(a),
+        cad(dec!(1)),
+        day(),
+        None,
+    )
+    .await
+    .unwrap();
 
     let result = delete_category(&pool, a).await;
 

@@ -122,8 +122,11 @@ impl Transaction {
         }
     }
 
-    pub fn with_note(mut self, note: impl Into<String>) -> Self {
-        self.note = Some(note.into());
+    pub fn with_optional_note(mut self, note: Option<&str>) -> Self {
+        self.note = note
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .map(str::to_owned);
         self
     }
 

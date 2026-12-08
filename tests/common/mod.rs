@@ -1,6 +1,7 @@
 // each test file compiles this separately and may not use every helper
 #![allow(dead_code)]
 
+use chrono::NaiveDate;
 use dorsal_finance::{
     models::{Account, AccountKind, CashKind, Currency, Money},
     portfolio::account_balance,
@@ -9,6 +10,11 @@ use dorsal_finance::{
 use rust_decimal::Decimal;
 use sqlx::SqlitePool;
 use uuid::Uuid;
+
+/// A fixed date after the one `seed_buy` uses.
+pub fn day() -> NaiveDate {
+    NaiveDate::from_ymd_opt(2026, 6, 1).unwrap()
+}
 
 pub fn cad(value: Decimal) -> Money {
     Money::new(value, Currency::CAD)
@@ -22,7 +28,7 @@ pub async fn account(pool: &SqlitePool, name: &str) -> Uuid {
 }
 
 pub async fn deposit(pool: &SqlitePool, id: Uuid, value: Decimal) {
-    insert_cash_flow(pool, id, CashKind::Deposit, None, cad(value), None)
+    insert_cash_flow(pool, id, CashKind::Deposit, None, cad(value), day(), None)
         .await
         .unwrap();
 }
