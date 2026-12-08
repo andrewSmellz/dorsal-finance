@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id as \"id!: Uuid\",\n            name as \"name!\",\n            kind as \"kind!: AccountKind\",\n            allow_negative as \"allow_negative!: bool\"\n            FROM accounts\n        ",
+  "query": "SELECT id as \"id!: Uuid\",\n            name as \"name!\",\n            kind as \"kind!: AccountKind\",\n            allow_negative as \"allow_negative!: bool\"\n            FROM accounts\n            ORDER BY name COLLATE NOCASE, name\n        ",
   "describe": {
     "columns": [
       {
@@ -58,5 +58,5 @@
       false
     ]
   },
-  "hash": "9087c154d9b58403d44ed0d1ece20ee2e66f384ffe816942439d6ea9cbb2bbab"
+  "hash": "8505d21ed6cdb7a9831a4775a51e255053a0f8de7cda9733d3cc2d8c4cd4a146"
 }

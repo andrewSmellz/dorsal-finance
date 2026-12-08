@@ -66,6 +66,7 @@ where
             kind as "kind!: AccountKind",
             allow_negative as "allow_negative!: bool"
             FROM accounts
+            ORDER BY name COLLATE NOCASE, name
         "#
     )
     .fetch_all(exec)

@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT kind as \"kind!: TransactionKind\",\n                  quantity,\n                  occurred_on as \"occurred_on!: NaiveDate\"\n           FROM transactions\n           WHERE account_id = ? AND ticker = ? AND kind IN ('buy', 'sell')\n           ORDER BY occurred_on, created_at",
+  "describe": {
+    "columns": [
+      {
+        "name": "kind!: TransactionKind",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "transactions",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "quantity",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "transactions",
+            "name": "quantity"
+          }
+        }
+      },
+      {
+        "name": "occurred_on!: NaiveDate",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "transactions",
+            "name": "occurred_on"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "0d5f1929c9772c818ddad3cb1a327938b356597ce2caf6a82e4320e8364e9611"
+}
