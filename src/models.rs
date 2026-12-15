@@ -3,6 +3,7 @@ mod category;
 mod currency;
 mod holding;
 mod transaction;
+mod warning;
 
 pub use account::{Account, AccountKind};
 pub use category::{Category, CategoryId, category_path};

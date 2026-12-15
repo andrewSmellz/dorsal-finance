@@ -8,7 +8,6 @@ use crate::{
         AccountKind, CashKind, CategoryId, Money, Position, Transaction,
         TransactionKind::{self, Buy, Sell, TransferIn, TransferOut},
     },
-    portfolio::account_balance,
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
@@ -90,22 +89,6 @@ where
         })
     })
     .transpose()
-}
-
-async fn ensure_funds(
-    connection: &mut sqlx::SqliteConnection,
-    account_id: Uuid,
-    amount: Money,
-) -> Result<()> {
-    let account = get_account_by_id(&mut *connection, account_id)
-        .await?
-        .ok_or(Error::AccountNotFound(account_id))?;
-    if !account.allow_negative
-        && account_balance(connection, account_id, amount.currency).await? < amount.value
-    {
-        return Err(Error::InsufficientFunds);
-    }
-    Ok(())
 }
 
 pub async fn get_all_transctions_in_account<'e, E>(
@@ -213,8 +196,6 @@ pub async fn insert_transfer(
 
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
 
-    ensure_funds(&mut tx, from, amount).await?;
-
     let transfer_id = Uuid::new_v4();
     let from_tx = Transaction::new(from, TransferOut, amount)
         .with_transfer_id(transfer_id)
@@ -248,7 +229,6 @@ pub async fn insert_conversion(
     }
 
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
-    ensure_funds(&mut tx, account_id, from).await?;
     let transfer_id = Uuid::new_v4();
     let from_tx = Transaction::new(account_id, TransferOut, from)
         .with_transfer_id(transfer_id)
@@ -289,7 +269,6 @@ async fn insert_physical_cash_movement(
             return Err(Error::WrongAccountKind(id));
         }
     }
-    ensure_funds(&mut tx, from, amount).await?;
 
     let transfer_id = Uuid::new_v4();
     let from_tx = Transaction::new(from, TransactionKind::Withdrawal, amount)
@@ -330,8 +309,7 @@ pub async fn insert_physical_cash_deposit(
     insert_physical_cash_movement(pool, cash, to, amount, true, occurred_on, note).await
 }
 
-/// What an account held when tracking started. Negative means money owed,
-/// which only accounts that allow going negative can have.
+/// What an account held when tracking started. Negative means money owed.
 pub async fn insert_opening_balance(
     pool: &SqlitePool,
     account_id: Uuid,
@@ -345,12 +323,9 @@ pub async fn insert_opening_balance(
 
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
 
-    let account = get_account_by_id(&mut *tx, account_id)
+    get_account_by_id(&mut *tx, account_id)
         .await?
         .ok_or(Error::AccountNotFound(account_id))?;
-    if amount.value < Decimal::ZERO && !account.allow_negative {
-        return Err(Error::InsufficientFunds);
-    }
 
     let t = Transaction::new(account_id, TransactionKind::OpeningBalance, amount)
         .with_occurred_on(as_of)
@@ -391,10 +366,6 @@ pub async fn insert_cash_flow(
     if let Some(c) = category {
         // a refund may point at a category that has since been archived
         ensure_category(&mut *tx, c, matches!(kind, CashKind::Refund)).await?;
-    }
-
-    if kind.is_outflow() {
-        ensure_funds(&mut tx, account_id, amount).await?;
     }
 
     let mut t = Transaction::new(account_id, kind.into(), amount)
@@ -451,8 +422,6 @@ pub async fn insert_buy(
 
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
 
-    ensure_funds(&mut tx, account_id, total_cost).await?;
-
     let t = Transaction::new(account_id, Buy, total_cost)
         .with_position(position)
         .with_occurred_on(occurred_on)
@@ -461,55 +430,6 @@ pub async fn insert_buy(
     insert_transaction(&mut *tx, t).await?;
     tx.commit().await?;
     Ok(id)
-}
-
-/// Shares that can be sold on `date` without leaving that sale or any later one short.
-async fn sellable_quantity<'e, E>(
-    exec: E,
-    account_id: Uuid,
-    ticker: &str,
-    date: NaiveDate,
-) -> Result<Decimal>
-where
-    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
-{
-    // same order that account_holdings replays in
-    let rows = sqlx::query!(
-        r#"SELECT kind as "kind!: TransactionKind",
-                  quantity,
-                  occurred_on as "occurred_on!: NaiveDate"
-           FROM transactions
-           WHERE account_id = ? AND ticker = ? AND kind IN ('buy', 'sell')
-           ORDER BY occurred_on, created_at"#,
-        account_id,
-        ticker
-    )
-    .fetch_all(exec)
-    .await?;
-
-    let mut held = Decimal::ZERO;
-    let mut sellable = Decimal::ZERO;
-
-    for row in rows.iter() {
-        let quantity = parse_decimal(
-            row.quantity
-                .as_deref()
-                .ok_or_else(|| sqlx::Error::Protocol("buy/sell row missing quantity".into()))?,
-        )?;
-
-        match row.kind {
-            Buy => held += quantity,
-            Sell => held -= quantity,
-            _ => {}
-        }
-
-        if row.occurred_on <= date {
-            sellable = held;
-        } else {
-            sellable = sellable.min(held);
-        }
-    }
-    Ok(sellable)
 }
 
 pub async fn insert_sell(
@@ -528,15 +448,6 @@ pub async fn insert_sell(
     }
 
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
-
-    let held = sellable_quantity(&mut *tx, account_id, &position.ticker, occurred_on).await?;
-    if held < position.quantity {
-        return Err(Error::InsufficientShares {
-            ticker: position.ticker,
-            requested: position.quantity,
-            held,
-        });
-    }
 
     let t = Transaction::new(account_id, Sell, total_return)
         .with_position(position)

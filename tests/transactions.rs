@@ -3,11 +3,11 @@ mod common;
 use common::{account, balance, cad, day, deposit, seed_buy};
 use dorsal_finance::{
     error::Error,
-    models::{Account, AccountKind, CashKind, Currency, Money, Position},
+    models::{CashKind, Currency, Money, Position},
     portfolio::{account_balance, account_holdings},
     queries::{
-        create_category, get_all_transctions_in_account, insert_account, insert_cash_flow,
-        insert_conversion, insert_sell, insert_transfer, set_category_archived,
+        create_category, get_all_transctions_in_account, insert_cash_flow, insert_conversion,
+        insert_sell, insert_transfer, set_category_archived,
     },
 };
 use rust_decimal::{Decimal, dec};
@@ -33,70 +33,6 @@ async fn cash_kinds_move_balance_in_the_right_direction(pool: SqlitePool) {
             .unwrap();
         assert_eq!(balance(&pool, id).await, expected, "after {kind:?}");
     }
-}
-
-#[sqlx::test]
-async fn can_spend_the_exact_balance_but_not_more(pool: SqlitePool) {
-    let id = account(&pool, "Chequing").await;
-    deposit(&pool, id, dec!(100)).await;
-
-    let amount = cad(dec!(100.01));
-    let result = insert_cash_flow(&pool, id, CashKind::Withdrawal, None, amount, day(), None).await;
-    assert!(matches!(result, Err(Error::InsufficientFunds)));
-    assert_eq!(balance(&pool, id).await, dec!(100));
-
-    let amount = cad(dec!(100));
-    insert_cash_flow(&pool, id, CashKind::Withdrawal, None, amount, day(), None)
-        .await
-        .unwrap();
-    assert_eq!(balance(&pool, id).await, Decimal::ZERO);
-}
-
-#[sqlx::test]
-async fn cad_does_not_cover_a_usd_withdrawal(pool: SqlitePool) {
-    let id = account(&pool, "Chequing").await;
-    deposit(&pool, id, dec!(100)).await;
-
-    let amount = Money::new(dec!(1), Currency::USD);
-    let result = insert_cash_flow(&pool, id, CashKind::Withdrawal, None, amount, day(), None).await;
-
-    assert!(matches!(result, Err(Error::InsufficientFunds)));
-}
-
-#[sqlx::test]
-async fn allow_negative_overrides_the_account_kind(pool: SqlitePool) {
-    let chequing =
-        Account::new("Overdraft".into(), AccountKind::Chequing).with_allow_negative(true);
-    let card = Account::new("Card".into(), AccountKind::CreditCard).with_allow_negative(false);
-    let (chequing_id, card_id) = (chequing.id, card.id);
-    insert_account(&pool, chequing).await.unwrap();
-    insert_account(&pool, card).await.unwrap();
-    let amount = cad(dec!(5));
-
-    insert_cash_flow(
-        &pool,
-        chequing_id,
-        CashKind::Withdrawal,
-        None,
-        amount,
-        day(),
-        None,
-    )
-    .await
-    .unwrap();
-    let blocked = insert_cash_flow(
-        &pool,
-        card_id,
-        CashKind::Withdrawal,
-        None,
-        amount,
-        day(),
-        None,
-    )
-    .await;
-
-    assert_eq!(balance(&pool, chequing_id).await, dec!(-5));
-    assert!(matches!(blocked, Err(Error::InsufficientFunds)));
 }
 
 #[sqlx::test]
@@ -252,41 +188,6 @@ async fn sell_adds_cash_and_reduces_the_holding(pool: SqlitePool) {
 }
 
 #[sqlx::test]
-async fn cannot_sell_shares_held_in_another_account(pool: SqlitePool) {
-    let tfsa = account(&pool, "TFSA").await;
-    let rrsp = account(&pool, "RRSP").await;
-    seed_buy(&pool, tfsa, "XEQT.TO", "10", "300").await;
-
-    let result = insert_sell(
-        &pool,
-        rrsp,
-        Position::new("XEQT.TO", dec!(1)),
-        cad(dec!(30)),
-        day(),
-        None,
-    )
-    .await;
-
-    assert!(matches!(result, Err(Error::InsufficientShares { .. })));
-}
-
-#[sqlx::test]
-async fn cannot_sell_the_same_shares_twice(pool: SqlitePool) {
-    let id = account(&pool, "TFSA").await;
-    seed_buy(&pool, id, "XEQT.TO", "10", "300").await;
-    let ten = Position::new("XEQT.TO", dec!(10));
-    insert_sell(&pool, id, ten, cad(dec!(300)), day(), None)
-        .await
-        .unwrap();
-
-    let one = Position::new("XEQT.TO", dec!(1));
-    let result = insert_sell(&pool, id, one, cad(dec!(30)), day(), None).await;
-
-    assert!(matches!(result, Err(Error::InsufficientShares { .. })));
-    assert!(account_holdings(&pool, id).await.unwrap().is_empty());
-}
-
-#[sqlx::test]
 async fn sell_rejects_zero_quantity_and_zero_return(pool: SqlitePool) {
     let id = account(&pool, "TFSA").await;
     seed_buy(&pool, id, "XEQT.TO", "10", "300").await;
@@ -303,19 +204,6 @@ async fn sell_rejects_zero_quantity_and_zero_return(pool: SqlitePool) {
 }
 
 #[sqlx::test]
-async fn cannot_transfer_more_than_the_balance(pool: SqlitePool) {
-    let from = account(&pool, "Chequing").await;
-    let to = account(&pool, "Savings").await;
-    deposit(&pool, from, dec!(100)).await;
-
-    let result = insert_transfer(&pool, from, to, cad(dec!(100.01)), day(), None).await;
-
-    assert!(matches!(result, Err(Error::InsufficientFunds)));
-    assert_eq!(balance(&pool, from).await, dec!(100));
-    assert_eq!(balance(&pool, to).await, Decimal::ZERO);
-}
-
-#[sqlx::test]
 async fn convert_moves_money_between_currencies(pool: SqlitePool) {
     let id = account(&pool, "Chequing").await;
     deposit(&pool, id, dec!(200)).await;
@@ -328,24 +216,6 @@ async fn convert_moves_money_between_currencies(pool: SqlitePool) {
     assert_eq!(balance(&pool, id).await, dec!(100));
     let usd_balance = account_balance(&pool, id, Currency::USD).await.unwrap();
     assert_eq!(usd_balance, dec!(72));
-}
-
-#[sqlx::test]
-async fn cannot_convert_more_than_the_balance(pool: SqlitePool) {
-    let id = account(&pool, "Chequing").await;
-    deposit(&pool, id, dec!(50)).await;
-    let usd = Money::new(dec!(72), Currency::USD);
-
-    let result = insert_conversion(&pool, id, cad(dec!(100)), usd, day(), None).await;
-
-    assert!(matches!(result, Err(Error::InsufficientFunds)));
-    assert_eq!(
-        get_all_transctions_in_account(&pool, id)
-            .await
-            .unwrap()
-            .len(),
-        1
-    );
 }
 
 #[sqlx::test]
@@ -386,23 +256,6 @@ async fn opening_balance_sets_the_starting_amount_once(pool: SqlitePool) {
 }
 
 #[sqlx::test]
-async fn only_accounts_that_allow_it_can_open_in_debt(pool: SqlitePool) {
-    use dorsal_finance::queries::insert_opening_balance;
-    let chequing = account(&pool, "Chequing").await;
-    let loan = Account::new("Loan".into(), AccountKind::Loan);
-    let loan_id = loan.id;
-    insert_account(&pool, loan).await.unwrap();
-
-    let result = insert_opening_balance(&pool, chequing, cad(dec!(-1)), day(), None).await;
-    assert!(matches!(result, Err(Error::InsufficientFunds)));
-
-    insert_opening_balance(&pool, loan_id, cad(dec!(-500)), day(), None)
-        .await
-        .unwrap();
-    assert_eq!(balance(&pool, loan_id).await, dec!(-500));
-}
-
-#[sqlx::test]
 async fn date_note_and_id_are_saved(pool: SqlitePool) {
     let id = account(&pool, "Chequing").await;
 
@@ -424,23 +277,4 @@ async fn date_note_and_id_are_saved(pool: SqlitePool) {
         .unwrap();
     assert_eq!(saved.occurred_on, day());
     assert_eq!(saved.note.as_deref(), Some("pay"));
-}
-
-#[sqlx::test]
-async fn backdated_sells_cannot_use_shares_not_yet_held(pool: SqlitePool) {
-    let id = account(&pool, "TFSA").await;
-    seed_buy(&pool, id, "XEQT.TO", "10", "300").await; // 2026-01-01
-    let ten = || Position::new("XEQT.TO", dec!(10));
-
-    let before_buy = chrono::NaiveDate::from_ymd_opt(2025, 12, 31).unwrap();
-    let result = insert_sell(&pool, id, ten(), cad(dec!(300)), before_buy, None).await;
-    assert!(matches!(result, Err(Error::InsufficientShares { .. })));
-
-    // already sold in June, so an earlier sale of the same shares must fail too
-    insert_sell(&pool, id, ten(), cad(dec!(300)), day(), None)
-        .await
-        .unwrap();
-    let march = chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap();
-    let result = insert_sell(&pool, id, ten(), cad(dec!(300)), march, None).await;
-    assert!(matches!(result, Err(Error::InsufficientShares { .. })));
 }
