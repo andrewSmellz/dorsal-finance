@@ -10,5 +10,6 @@ pub use category::{Category, CategoryId, category_path};
 pub use currency::Currency;
 pub use holding::Holding;
 pub use transaction::{CashKind, Money, Position, Transaction, TransactionKind};
+pub use warning::{Warning, WarningKind};
 
 pub(crate) use category::validate_name;

@@ -2,6 +2,7 @@ use crate::error::{Error, Result};
 use crate::models::Currency;
 use crate::queries::account::get_account_by_id;
 use crate::queries::category::ensure_category;
+use crate::queries::warning::refresh_warnings;
 use crate::{
     market_data::PriceProvider,
     models::{
@@ -208,7 +209,8 @@ pub async fn insert_transfer(
 
     insert_transaction(&mut *tx, from_tx).await?;
     insert_transaction(&mut *tx, to_tx).await?;
-
+    refresh_warnings(&mut tx, from).await?;
+    refresh_warnings(&mut tx, to).await?;
     tx.commit().await?;
     Ok(transfer_id)
 }
@@ -242,6 +244,7 @@ pub async fn insert_conversion(
     insert_transaction(&mut *tx, from_tx).await?;
     insert_transaction(&mut *tx, to_tx).await?;
 
+    refresh_warnings(&mut tx, account_id).await?;
     tx.commit().await?;
     Ok(transfer_id)
 }
@@ -283,6 +286,8 @@ async fn insert_physical_cash_movement(
     insert_transaction(&mut *tx, from_tx).await?;
     insert_transaction(&mut *tx, to_tx).await?;
 
+    refresh_warnings(&mut tx, from).await?;
+    refresh_warnings(&mut tx, to).await?;
     tx.commit().await?;
     Ok(transfer_id)
 }
@@ -376,6 +381,7 @@ pub async fn insert_cash_flow(
     }
     let id = t.id;
     insert_transaction(&mut *tx, t).await?;
+    refresh_warnings(&mut tx, account_id).await?;
     tx.commit().await?;
     Ok(id)
 }
@@ -428,6 +434,7 @@ pub async fn insert_buy(
         .with_optional_note(note);
     let id = t.id;
     insert_transaction(&mut *tx, t).await?;
+    refresh_warnings(&mut tx, account_id).await?;
     tx.commit().await?;
     Ok(id)
 }
@@ -455,6 +462,7 @@ pub async fn insert_sell(
         .with_optional_note(note);
     let id = t.id;
     insert_transaction(&mut *tx, t).await?;
+    refresh_warnings(&mut tx, account_id).await?;
     tx.commit().await?;
     Ok(id)
 }

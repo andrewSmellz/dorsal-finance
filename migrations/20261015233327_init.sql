@@ -70,3 +70,15 @@ CREATE INDEX idx_tx_category ON transactions(category_id) WHERE category_id IS N
 CREATE INDEX idx_tx_transfer ON transactions(transfer_id) WHERE transfer_id IS NOT NULL;
 -- an account can only have one opening balance per currency
 CREATE UNIQUE INDEX idx_one_opening ON transactions(account_id, currency) WHERE kind = 'opening_balance';
+
+-- problems found in an account's history, rebuilt whenever that account changes
+CREATE TABLE warnings (
+    account_id   BLOB NOT NULL REFERENCES accounts(id),
+    kind         TEXT NOT NULL CHECK (kind IN ('negative_cash','oversold','currency_conflict')),
+    currency     TEXT,
+    ticker       TEXT,
+    occurred_on  TEXT NOT NULL,
+    detail       TEXT NOT NULL
+);
+
+CREATE INDEX idx_warning_account ON warnings(account_id);

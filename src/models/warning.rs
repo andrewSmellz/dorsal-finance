@@ -1,4 +1,5 @@
 use super::Currency;
+use chrono::NaiveDate;
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -15,5 +16,6 @@ pub struct Warning {
     pub kind: WarningKind,
     pub currency: Option<Currency>,
     pub ticker: Option<Arc<str>>,
+    pub occurred_on: NaiveDate,
     pub detail: String,
 }

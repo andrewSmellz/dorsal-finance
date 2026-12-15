@@ -1,0 +1,86 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT account_id as \"account_id!: Uuid\",\n                  kind as \"kind!: WarningKind\",\n                  currency as \"currency: Currency\",\n                  ticker,\n                  occurred_on as \"occurred_on!: NaiveDate\",\n                  detail as \"detail!\"\n           FROM warnings\n           ORDER BY occurred_on, account_id, kind, ticker, currency",
+  "describe": {
+    "columns": [
+      {
+        "name": "account_id!: Uuid",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "warnings",
+            "name": "account_id"
+          }
+        }
+      },
+      {
+        "name": "kind!: WarningKind",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "warnings",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "currency: Currency",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "warnings",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "name": "ticker",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "warnings",
+            "name": "ticker"
+          }
+        }
+      },
+      {
+        "name": "occurred_on!: NaiveDate",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "warnings",
+            "name": "occurred_on"
+          }
+        }
+      },
+      {
+        "name": "detail!",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "warnings",
+            "name": "detail"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "b1b73229a7c4945ff3fa24d87a5e1d5d35a11c83ba0dde9451fd6d7892455e90"
+}

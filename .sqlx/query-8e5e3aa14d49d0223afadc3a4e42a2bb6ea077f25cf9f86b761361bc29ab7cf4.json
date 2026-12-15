@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO warnings (account_id, kind, currency, ticker, occurred_on, detail)\n             VALUES (?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "8e5e3aa14d49d0223afadc3a4e42a2bb6ea077f25cf9f86b761361bc29ab7cf4"
+}
