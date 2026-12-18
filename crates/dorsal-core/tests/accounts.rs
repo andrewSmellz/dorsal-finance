@@ -1,6 +1,6 @@
 mod common;
 
-use dorsal_finance::{
+use dorsal_core::{
     models::{Account, AccountKind},
     queries::{get_account_by_id, get_all_accounts, insert_account},
 };

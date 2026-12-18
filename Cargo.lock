@@ -386,13 +386,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "dorsal-finance"
+name = "dorsal-core"
 version = "0.1.0"
 dependencies = [
  "chrono",
  "dotenvy",
  "rust_decimal",
- "rust_decimal_macros",
  "sqlx",
  "strum",
  "thiserror",
@@ -401,6 +400,10 @@ dependencies = [
  "uuid",
  "yahoo_finance_api",
 ]
+
+[[package]]
+name = "dorsal-web"
+version = "0.1.0"
 
 [[package]]
 name = "dotenvy"

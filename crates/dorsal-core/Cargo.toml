@@ -1,0 +1,16 @@
+[package]
+name = "dorsal-core"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+chrono = "0.4.45"
+rust_decimal = { version = "1.43.0", features = ["macros"] }
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
+uuid = { version = "1.29.3", features = ["v4"] }
+yahoo_finance_api = "5"
+time = { version = "0.3", features = ["macros"] }
+sqlx = { version = "0.9.1", features = ["runtime-tokio", "sqlite", "macros", "migrate", "uuid", "chrono"] }
+dotenvy = "0.15.7"
+thiserror = "2.0.21"
+strum = { version = "0.28.0", features = ["derive"] }

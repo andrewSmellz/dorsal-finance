@@ -1,7 +1,7 @@
 mod common;
 
 use common::{account, cad, day, deposit};
-use dorsal_finance::{
+use dorsal_core::{
     error::Error,
     models::{CashKind, Category, CategoryId, category_path},
     queries::{
