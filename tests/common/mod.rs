@@ -3,13 +3,25 @@
 
 use chrono::NaiveDate;
 use dorsal_finance::{
+    error::Result,
+    market_data::PriceProvider,
     models::{Account, AccountKind, CashKind, Currency, Money},
     portfolio::account_balance,
     queries::{insert_account, insert_cash_flow},
 };
-use rust_decimal::Decimal;
+use rust_decimal::{Decimal, dec};
 use sqlx::SqlitePool;
+use time::OffsetDateTime;
 use uuid::Uuid;
+
+/// Prices every ticker at $30 CAD, so tests never reach Yahoo.
+pub struct Flat;
+
+impl PriceProvider for Flat {
+    async fn price(&self, _: &str) -> Result<(Money, OffsetDateTime)> {
+        Ok((cad(dec!(30)), OffsetDateTime::UNIX_EPOCH))
+    }
+}
 
 /// A fixed date after the one `seed_buy` uses.
 pub fn day() -> NaiveDate {

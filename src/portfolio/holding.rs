@@ -14,7 +14,7 @@ where
     txs.reverse();
     // Dates have no time, so only a day's net matters. Applying its buys first keeps
     // entry order from changing the cost basis.
-    txs.sort_by_key(|t| (t.occurred_on, t.kind != Buy));
+    txs.sort_by_key(|t| (t.occurred_on, !t.kind.adds_shares()));
 
     //key is ticker, the value is the total holdings of that ticket
     //loop through all the transactions and calculate how many of whatever ticker fund is owned
@@ -29,14 +29,14 @@ where
             let currency = txs
                 .iter()
                 .find(|t| {
-                    t.kind == Buy
+                    t.kind.adds_shares()
                         && t.position.as_ref().map(|p| &p.ticker) == Some(&position.ticker)
                 })
                 .map_or(tx.amount.currency, |t| t.amount.currency);
             Holding::new(Arc::clone(&position.ticker), currency)
         });
         match tx.kind {
-            Buy => {
+            Buy | OpeningPosition => {
                 holding.apply_buy(position.quantity, tx.amount)?;
             }
             Sell => {

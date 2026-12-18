@@ -40,6 +40,7 @@ pub enum TransactionKind {
     Expense,
     Refund,
     OpeningBalance,
+    OpeningPosition,
 
     Buy,
     Sell,
@@ -48,6 +49,9 @@ pub enum TransactionKind {
 
     TransferOut,
     TransferIn,
+
+    ConvertOut,
+    ConvertIn,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CashKind {
@@ -58,6 +62,15 @@ pub enum CashKind {
     Refund,
     Dividend,
     Interest,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Opening {
+    Cash(Money), // negative = money owed
+    Shares {
+        position: Position,
+        cost_basis: Money,
+    },
 }
 
 impl CashKind {
@@ -103,6 +116,25 @@ impl Position {
 impl std::fmt::Display for Money {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         write!(f, "{} {}", self.value, self.currency)
+    }
+}
+
+impl TransactionKind {
+    pub fn cash_change(self, amount: Decimal) -> Option<Decimal> {
+        use TransactionKind::*;
+        match self {
+            Deposit | Income | Refund | OpeningBalance | Sell | Dividend | Interest
+            | TransferIn | ConvertIn => Some(amount),
+            Withdrawal | Expense | Buy | TransferOut | ConvertOut => Some(-amount),
+            OpeningPosition => None,
+        }
+    }
+
+    pub fn adds_shares(self) -> bool {
+        matches!(
+            self,
+            TransactionKind::Buy | TransactionKind::OpeningPosition
+        )
     }
 }
 

@@ -11,7 +11,7 @@ use uuid::Uuid;
 fn find_warnings(account: &Account, txs: &[Transaction]) -> Vec<Warning> {
     // a ticker's currency is the one it was first bought in
     let mut listed: BTreeMap<&str, Currency> = BTreeMap::new();
-    for tx in txs.iter().filter(|t| t.kind == TransactionKind::Buy) {
+    for tx in txs.iter().filter(|t| t.kind.adds_shares()) {
         if let Some(position) = &tx.position {
             listed.entry(&position.ticker).or_insert(tx.amount.currency);
         }
@@ -40,11 +40,8 @@ fn find_warnings(account: &Account, txs: &[Transaction]) -> Vec<Warning> {
         for tx in day {
             use TransactionKind::*;
 
-            let balance = cash.entry(tx.amount.currency).or_default();
-            match tx.kind {
-                Deposit | Income | Refund | OpeningBalance | Sell | Dividend | Interest
-                | TransferIn => *balance += tx.amount.value,
-                Withdrawal | Expense | Buy | TransferOut => *balance -= tx.amount.value,
+            if let Some(change) = tx.kind.cash_change(tx.amount.value) {
+                *cash.entry(tx.amount.currency).or_default() += change;
             }
 
             let Some(position) = &tx.position else {
@@ -53,7 +50,9 @@ fn find_warnings(account: &Account, txs: &[Transaction]) -> Vec<Warning> {
             let ticker = &position.ticker;
 
             match tx.kind {
-                Buy => *shares.entry(Arc::clone(ticker)).or_default() += position.quantity,
+                Buy | OpeningPosition => {
+                    *shares.entry(Arc::clone(ticker)).or_default() += position.quantity
+                }
                 Sell => *shares.entry(Arc::clone(ticker)).or_default() -= position.quantity,
                 _ => continue,
             }

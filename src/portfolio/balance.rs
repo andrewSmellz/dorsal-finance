@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::error::Result;
 
-use crate::models::{Currency, TransactionKind::*};
+use crate::models::Currency;
 use crate::queries::get_all_transctions_in_account;
 
 pub async fn account_balance_by_currency<'e, E>(
@@ -18,12 +18,10 @@ where
     let mut balances: BTreeMap<Currency, Decimal> = BTreeMap::new();
 
     for tx in &txs {
-        let entry = balances.entry(tx.amount.currency).or_insert(Decimal::ZERO);
-        match tx.kind {
-            Deposit | Income | Refund | OpeningBalance | Sell | Dividend | Interest
-            | TransferIn => *entry += tx.amount.value,
-            Withdrawal | Expense | Buy | TransferOut => *entry -= tx.amount.value,
-        }
+        let Some(change) = tx.kind.cash_change(tx.amount.value) else {
+            continue;
+        };
+        *balances.entry(tx.amount.currency).or_default() += change;
     }
 
     Ok(balances)

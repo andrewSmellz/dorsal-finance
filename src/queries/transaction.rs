@@ -6,10 +6,14 @@ use crate::queries::warning::refresh_warnings;
 use crate::{
     market_data::PriceProvider,
     models::{
-        AccountKind, CashKind, CategoryId, Money, Position, Transaction,
-        TransactionKind::{self, Buy, Sell, TransferIn, TransferOut},
+        AccountKind, CashKind, CategoryId, Money, Opening, Position, Transaction,
+        TransactionKind::{
+            self, Buy, ConvertIn, ConvertOut, OpeningBalance, OpeningPosition, Sell, TransferIn,
+            TransferOut,
+        },
     },
 };
+
 use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use sqlx::SqlitePool;
@@ -232,11 +236,11 @@ pub async fn insert_conversion(
 
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     let transfer_id = Uuid::new_v4();
-    let from_tx = Transaction::new(account_id, TransferOut, from)
+    let from_tx = Transaction::new(account_id, ConvertOut, from)
         .with_transfer_id(transfer_id)
         .with_occurred_on(occurred_on)
         .with_optional_note(note);
-    let to_tx = Transaction::new(account_id, TransferIn, to)
+    let to_tx = Transaction::new(account_id, ConvertIn, to)
         .with_transfer_id(transfer_id)
         .with_occurred_on(occurred_on)
         .with_optional_note(note);
@@ -249,7 +253,7 @@ pub async fn insert_conversion(
     Ok(transfer_id)
 }
 
-async fn insert_physical_cash_movement(
+pub async fn insert_physical_cash_movement(
     pool: &SqlitePool,
     from: Uuid,
     to: Uuid,
@@ -314,35 +318,79 @@ pub async fn insert_physical_cash_deposit(
     insert_physical_cash_movement(pool, cash, to, amount, true, occurred_on, note).await
 }
 
-/// What an account held when tracking started. Negative means money owed.
-pub async fn insert_opening_balance(
+async fn check_listing_currency(
     pool: &SqlitePool,
+    provider: &impl PriceProvider,
+    ticker: &str,
+    currency: Currency,
+) -> Result<()> {
+    let known = sqlx::query_scalar!(
+        r#"SELECT currency as "currency!: Currency"
+           FROM transactions
+           WHERE ticker = ? AND kind IN ('buy', 'opening_position')
+           LIMIT 1"#,
+        ticker
+    )
+    .fetch_optional(pool)
+    .await?;
+
+    let listing = match known {
+        Some(c) => c,
+        None => provider.price(ticker).await?.0.currency,
+    };
+    if listing != currency {
+        return Err(Error::CurrencyMismatch {
+            expected: listing,
+            found: currency,
+        });
+    }
+    Ok(())
+}
+
+pub async fn insert_opening(
+    pool: &SqlitePool,
+    provider: &impl PriceProvider,
     account_id: Uuid,
-    amount: Money,
+    opening: Opening,
     as_of: NaiveDate,
     note: Option<&str>,
 ) -> Result<Uuid> {
-    if amount.value.is_zero() {
-        return Err(Error::InvalidAmount);
+    let is_cash = matches!(opening, Opening::Cash(_));
+    let t = match opening {
+        Opening::Cash(amount) => {
+            if amount.value.is_zero() {
+                return Err(Error::InvalidAmount);
+            }
+            Transaction::new(account_id, OpeningBalance, amount)
+        }
+        Opening::Shares {
+            position,
+            cost_basis,
+        } => {
+            if position.quantity <= Decimal::ZERO || cost_basis.value < Decimal::ZERO {
+                return Err(Error::InvalidAmount);
+            }
+            check_listing_currency(pool, provider, &position.ticker, cost_basis.currency).await?;
+            Transaction::new(account_id, OpeningPosition, cost_basis).with_position(position)
+        }
     }
+    .with_occurred_on(as_of)
+    .with_optional_note(note);
+    let id = t.id;
+    let currency = t.amount.currency;
 
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
-
     get_account_by_id(&mut *tx, account_id)
         .await?
         .ok_or(Error::AccountNotFound(account_id))?;
 
-    let t = Transaction::new(account_id, TransactionKind::OpeningBalance, amount)
-        .with_occurred_on(as_of)
-        .with_optional_note(note);
-    let id = t.id;
     match insert_transaction(&mut *tx, t).await {
-        Err(Error::Db(sqlx::Error::Database(e))) if e.is_unique_violation() => {
-            return Err(Error::DuplicateOpeningBalance(amount.currency));
+        Err(Error::Db(sqlx::Error::Database(e))) if is_cash && e.is_unique_violation() => {
+            return Err(Error::DuplicateOpeningBalance(currency));
         }
         other => other?,
     }
-
+    refresh_warnings(&mut tx, account_id).await?;
     tx.commit().await?;
     Ok(id)
 }
@@ -402,29 +450,7 @@ pub async fn insert_buy(
         return Err(Error::InvalidAmount);
     }
 
-    let ticker: &str = &position.ticker;
-
-    // only look up the currency if its not known
-    let maybe_cached_currency = sqlx::query_scalar!(
-        r#"SELECT currency as "currency!: Currency"
-           FROM transactions
-           WHERE ticker = ? AND kind = 'buy'
-           LIMIT 1"#,
-        ticker
-    )
-    .fetch_optional(pool)
-    .await?;
-
-    let listing = match maybe_cached_currency {
-        Some(currency) => currency,
-        None => provider.price(&position.ticker).await?.0.currency,
-    };
-    if listing != total_cost.currency {
-        return Err(Error::CurrencyMismatch {
-            expected: listing,
-            found: total_cost.currency,
-        });
-    }
+    check_listing_currency(pool, provider, &position.ticker, total_cost.currency).await?;
 
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
 

@@ -51,7 +51,8 @@ CREATE TABLE transactions (
     kind         TEXT NOT NULL CHECK (kind IN
                  ('deposit','withdrawal','income','expense','refund',
                   'buy','sell','dividend','interest',
-                  'transfer_in','transfer_out','opening_balance')),
+                  'transfer_in','transfer_out', 'convert_in','convert_out',
+                  'opening_balance', 'opening_position')),
     category_id  BLOB REFERENCES categories(id),
     amount       TEXT NOT NULL,
     currency     TEXT NOT NULL,
