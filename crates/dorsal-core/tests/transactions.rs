@@ -1,7 +1,7 @@
 mod common;
 
 use common::{Flat, account, balance, cad, day, deposit, seed_buy};
-use dorsal_finance::{
+use dorsal_core::{
     error::Error,
     models::{CashKind, Currency, Money, Opening, Position, TransactionKind},
     portfolio::{account_balance, account_holdings},
@@ -297,7 +297,7 @@ async fn date_note_and_id_are_saved(pool: SqlitePool) {
     .await
     .unwrap();
 
-    let saved = dorsal_finance::queries::get_transaction_by_id(&pool, made)
+    let saved = dorsal_core::queries::get_transaction_by_id(&pool, made)
         .await
         .unwrap()
         .unwrap();
@@ -336,7 +336,7 @@ async fn opening_shares_add_to_the_holding_but_not_to_cash(pool: SqlitePool) {
         .await
         .unwrap();
 
-    let balances = dorsal_finance::portfolio::account_balance_by_currency(&pool, id)
+    let balances = dorsal_core::portfolio::account_balance_by_currency(&pool, id)
         .await
         .unwrap();
     assert!(balances.is_empty());

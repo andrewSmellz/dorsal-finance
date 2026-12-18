@@ -26,11 +26,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Format
-        run: cargo fmt --check
+        run: cargo fmt --all --check
       - name: Clippy
-        run: cargo clippy --all-targets --locked -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Test
-        run: cargo test --locked
+        run: cargo test --workspace --locked
 
       - name: Install sqlx-cli
         run: cargo install sqlx-cli --version "^0.9" --no-default-features --features sqlite --locked
@@ -38,5 +38,5 @@ jobs:
         env:
           DATABASE_URL: sqlite://ci.db
         run: |
-          sqlx database setup
-          cargo sqlx prepare --check
+          sqlx database setup --source crates/dorsal-core/migrations
+          cargo sqlx prepare --workspace --check

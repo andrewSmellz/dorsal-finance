@@ -2,7 +2,7 @@ mod common;
 
 use chrono::NaiveDate;
 use common::{account, cad, day, deposit, seed_buy};
-use dorsal_finance::{
+use dorsal_core::{
     error::Result,
     market_data::PriceProvider,
     models::{CashKind, Currency, Money, Position, WarningKind},

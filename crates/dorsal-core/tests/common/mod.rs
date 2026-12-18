@@ -2,7 +2,7 @@
 #![allow(dead_code)]
 
 use chrono::NaiveDate;
-use dorsal_finance::{
+use dorsal_core::{
     error::Result,
     market_data::PriceProvider,
     models::{Account, AccountKind, CashKind, Currency, Money},
