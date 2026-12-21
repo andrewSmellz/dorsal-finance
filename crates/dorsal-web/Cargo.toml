@@ -4,4 +4,10 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+dorsal-core = { path = "../dorsal-core" }
 axum = "0.8.9"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+serde = { version = "1", features = ["derive"] }
+sqlx = { version = "0.9.1", features = ["runtime-tokio", "sqlite"] }
+uuid = { version = "1", features = ["serde"] }
+dotenvy = "0.15"
