@@ -30,6 +30,12 @@ pub enum Error {
     #[error("amount must be greater than zero")]
     InvalidAmount,
 
+    #[error("amount or quantity is too large")]
+    AmountTooLarge,
+
+    #[error("unknown ticker {0:?}")]
+    UnknownTicker(String),
+
     #[error("cannot transfer into the same account")]
     SameAccount,
 

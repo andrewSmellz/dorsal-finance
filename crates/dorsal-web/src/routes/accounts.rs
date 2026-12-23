@@ -10,6 +10,7 @@ use dorsal_core::{
     queries::{get_account_by_id, get_all_accounts, insert_account},
 };
 use serde::{Deserialize, Serialize};
+use sqlx::SqlitePool;
 use uuid::Uuid;
 
 pub fn router() -> Router<AppState> {
@@ -99,10 +100,7 @@ async fn get_one(
     State(s): State<AppState>,
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<Json<AccountDto>, AppError> {
-    let account = get_account_by_id(&s.pool, id)
-        .await?
-        .ok_or(CoreError::AccountNotFound(id))?;
-    Ok(Json(account.into()))
+    Ok(Json(require_account(&s.pool, id).await?.into()))
 }
 
 async fn create(
@@ -115,4 +113,9 @@ async fn create(
     }
     let account = insert_account(&s.pool, account).await?;
     Ok((StatusCode::CREATED, Json(account.into())))
+}
+
+pub async fn require_account(pool: &SqlitePool, id: Uuid) -> Result<Account, AppError> {
+    let account = get_account_by_id(pool, id).await?;
+    Ok(account.ok_or(CoreError::AccountNotFound(id))?)
 }

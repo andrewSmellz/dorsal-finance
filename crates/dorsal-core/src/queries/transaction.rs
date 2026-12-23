@@ -15,14 +15,28 @@ use crate::{
 };
 
 use chrono::{DateTime, NaiveDate, Utc};
-use rust_decimal::Decimal;
+use rust_decimal::{Decimal, dec};
 use sqlx::SqlitePool;
 use uuid::Uuid;
+
+const MAX_AMOUNT: Decimal = dec!(1_000_000_000_000);
 
 async fn insert_transaction<'e, E>(exec: E, tx: Transaction) -> Result<()>
 where
     E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
 {
+    if tx.amount.value.abs() > MAX_AMOUNT
+        || tx
+            .position
+            .as_ref()
+            .is_some_and(|p| p.quantity > MAX_AMOUNT)
+    {
+        return Err(Error::AmountTooLarge);
+    }
+    if tx.position.as_ref().is_some_and(|p| p.ticker.is_empty()) {
+        return Err(Error::UnknownTicker(String::new()));
+    }
+
     let amount = tx.amount.value.to_string();
     let currency = tx.amount.currency.to_string();
 
