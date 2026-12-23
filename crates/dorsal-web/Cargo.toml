@@ -13,6 +13,7 @@ uuid = { version = "1", features = ["serde"] }
 dotenvy = "0.15"
 chrono = { version = "0.4", features = ["serde"] }
 rust_decimal = { version = "1", features = ["serde-with-str"] }
+tower-http = { version = "0.6", features = ["fs", "set-header"] }
 
 [dev-dependencies]
 http-body-util = "0.1"

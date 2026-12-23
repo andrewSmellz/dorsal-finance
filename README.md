@@ -4,7 +4,7 @@ eventually will have a web app to view everything from
 
 ## 🦀🤑 Setup on a new machine 🤑🦀
 
-**Requires:** [Git](https://git-scm.com/) and [Rust](https://rustup.rs/) (via rustup)
+**Requires:** [Git](https://git-scm.com/), [Rust](https://rustup.rs/) (via rustup) and [Node.js](https://nodejs.org/) 22 or newer
 
 ```sh
 # 1. Get the code
@@ -22,8 +22,14 @@ sqlx database setup --source crates/dorsal-core/migrations
 # 4. Check everything works
 cargo test --workspace
 
-# 5. Run
-cargo run -p dorsal-core
+# 5. Build the frontend
+cd frontend
+npm ci
+npm run build
+cd ..
+
+# 6. Run, then open http://127.0.0.1:3000
+cargo run -p dorsal-web
 ```
 
 > [!IMPORTANT]
@@ -33,14 +39,24 @@ Run all `cargo` and `sqlx` commands from the repo root. `DATABASE_URL` is relati
 
 ## 📦 Layout
 
-| Crate | What it is |
+| Folder | What it is |
 | --- | --- |
 | `crates/dorsal-core` | Models, queries, migrations, portfolio maths and price providers. No web code. |
-| `crates/dorsal-web` | Axum server, depends on `dorsal-core` (work in progress). |
+| `crates/dorsal-web` | Axum server: the API, and the built frontend. Depends on `dorsal-core`. |
+| `frontend` | Svelte and TypeScript web app. Only talks to the server through `/api`. |
 
 `.sqlx/` stays at the repo root and holds the offline query data used by CI.
 
 ## 🛠️ Development
+
+To work on the frontend, run the server and Vite side by side. Vite reloads the page as you edit and passes API calls to the server.
+
+```sh
+cargo run -p dorsal-web           # terminal 1
+cd frontend && npm run dev        # terminal 2, then open http://localhost:5173
+```
+
+`npm run check` type-checks it. `npm run build` updates what the server serves.
 
 ```sh
 # wipe and rebuild the dev database after editing the init migration

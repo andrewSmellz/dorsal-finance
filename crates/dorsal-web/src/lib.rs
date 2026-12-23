@@ -3,6 +3,7 @@ pub mod error;
 pub mod extract;
 pub mod routes;
 pub mod state;
+pub mod ui;
 
 use axum::{Router, routing::get};
 use state::AppState;
