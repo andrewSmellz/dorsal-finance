@@ -13,11 +13,13 @@ use axum::{
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use dorsal_core::{
-    models::{CashKind, CategoryId, Opening, Position, Transaction},
+    error::Error as CoreError,
+    models::{CashKind, CategoryId, Opening, Position, Transaction, TransactionEdit},
     queries::{
-        get_all_transactions, get_all_transctions_in_account, get_transaction_by_id, insert_buy,
-        insert_cash_flow, insert_conversion, insert_opening, insert_physical_cash_deposit,
-        insert_physical_cash_withdrawal, insert_sell, insert_transfer,
+        delete_transaction, get_all_transactions, get_all_transctions_in_account,
+        get_transaction_by_id, insert_buy, insert_cash_flow, insert_conversion, insert_opening,
+        insert_physical_cash_deposit, insert_physical_cash_withdrawal, insert_sell,
+        insert_transfer, update_transaction,
     },
 };
 use rust_decimal::Decimal;
@@ -27,7 +29,10 @@ use uuid::Uuid;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/transactions", get(list))
-        .route("/transactions/{id}", get(get_one))
+        .route(
+            "/transactions/{id}",
+            get(get_one).put(update).delete(remove),
+        )
         .route("/transactions/cash-flow", post(cash_flow))
         .route("/transactions/transfer", post(transfer))
         .route("/transactions/conversion", post(conversion))
@@ -219,6 +224,30 @@ struct NewOpening {
     note: Option<String>,
 }
 
+/// The whole transaction as it should be afterwards, not only what changed.
+#[derive(Deserialize)]
+struct EditBody {
+    amount: MoneyDto,
+    category_id: Option<Uuid>,
+    position: Option<PositionDto>,
+    occurred_on: NaiveDate,
+    // null clears it. Must be sent, so leaving it out can't erase a note.
+    #[serde(deserialize_with = "Option::deserialize")]
+    note: Option<String>,
+}
+
+impl From<EditBody> for TransactionEdit {
+    fn from(b: EditBody) -> Self {
+        TransactionEdit {
+            amount: b.amount.into(),
+            category: b.category_id.map(CategoryId),
+            position: b.position.map(Into::into),
+            occurred_on: b.occurred_on,
+            note: b.note,
+        }
+    }
+}
+
 // ---- handlers ----
 
 async fn list(
@@ -241,8 +270,25 @@ async fn get_one(
 ) -> Result<Json<TransactionDto>, AppError> {
     let transaction = get_transaction_by_id(&s.pool, id)
         .await?
-        .ok_or_else(|| AppError::not_found(format!("transaction {id} not found")))?;
+        .ok_or(CoreError::TransactionNotFound(id))?;
     Ok(Json(transaction.into()))
+}
+
+async fn update(
+    State(s): State<AppState>,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiJson(b): ApiJson<EditBody>,
+) -> Result<Json<TransactionDto>, AppError> {
+    update_transaction(&s.pool, &*s.prices, id, b.into()).await?;
+    get_one(State(s), ApiPath(id)).await
+}
+
+async fn remove(
+    State(s): State<AppState>,
+    ApiPath(id): ApiPath<Uuid>,
+) -> Result<StatusCode, AppError> {
+    delete_transaction(&s.pool, id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn cash_flow(

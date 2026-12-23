@@ -40,7 +40,7 @@ struct ErrorBody {
 fn status_for(e: &CoreError) -> StatusCode {
     use CoreError::*;
     match e {
-        AccountNotFound(_) | CategoryNotFound(_) => StatusCode::NOT_FOUND,
+        AccountNotFound(_) | CategoryNotFound(_) | TransactionNotFound(_) => StatusCode::NOT_FOUND,
         DuplicateAccount(_)
         | DuplicateCategory(_)
         | DuplicateOpeningBalance(_)
@@ -68,12 +68,6 @@ impl IntoResponse for AppError {
             }
         };
         (status, Json(ErrorBody { error })).into_response()
-    }
-}
-
-impl AppError {
-    pub fn not_found(message: String) -> Self {
-        AppError::Request(StatusCode::NOT_FOUND, message)
     }
 }
 

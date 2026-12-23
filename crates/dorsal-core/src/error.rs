@@ -54,6 +54,15 @@ pub enum Error {
     #[error("account {0} not found")]
     AccountNotFound(uuid::Uuid),
 
+    #[error("transaction {0} not found")]
+    TransactionNotFound(uuid::Uuid),
+
+    #[error("buys, sells and opening positions need a ticker and quantity")]
+    MissingPosition,
+
+    #[error("only buys, sells and opening positions can have a ticker and quantity")]
+    UnexpectedPosition,
+
     #[error("account name can't be blank")]
     InvalidAccountName,
 

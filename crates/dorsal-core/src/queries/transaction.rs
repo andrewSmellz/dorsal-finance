@@ -6,7 +6,7 @@ use crate::queries::warning::refresh_warnings;
 use crate::{
     market_data::PriceProvider,
     models::{
-        AccountKind, CashKind, CategoryId, Money, Opening, Position, Transaction,
+        AccountKind, CashKind, CategoryId, Money, Opening, Position, Transaction, TransactionEdit,
         TransactionKind::{
             self, Buy, ConvertIn, ConvertOut, OpeningBalance, OpeningPosition, Sell, TransferIn,
             TransferOut,
@@ -16,15 +16,12 @@ use crate::{
 
 use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::{Decimal, dec};
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 use uuid::Uuid;
 
 const MAX_AMOUNT: Decimal = dec!(1_000_000_000_000);
 
-async fn insert_transaction<'e, E>(exec: E, tx: Transaction) -> Result<()>
-where
-    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
-{
+fn check_limits(tx: &Transaction) -> Result<()> {
     if tx.amount.value.abs() > MAX_AMOUNT
         || tx
             .position
@@ -36,6 +33,14 @@ where
     if tx.position.as_ref().is_some_and(|p| p.ticker.is_empty()) {
         return Err(Error::UnknownTicker(String::new()));
     }
+    Ok(())
+}
+
+async fn insert_transaction<'e, E>(exec: E, tx: Transaction) -> Result<()>
+where
+    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
+    check_limits(&tx)?;
 
     let amount = tx.amount.value.to_string();
     let currency = tx.amount.currency.to_string();
@@ -512,4 +517,163 @@ pub async fn insert_sell(
     refresh_warnings(&mut tx, account_id).await?;
     tx.commit().await?;
     Ok(id)
+}
+
+/// The other row of a transfer, conversion, withdrawal or deposit.
+async fn other_half(conn: &mut SqliteConnection, t: &Transaction) -> Result<Option<Transaction>> {
+    let Some(transfer_id) = t.transfer_id else {
+        return Ok(None);
+    };
+    let other = sqlx::query_scalar!(
+        r#"SELECT id as "id!: Uuid" FROM transactions WHERE transfer_id = ? AND id <> ?"#,
+        transfer_id,
+        t.id
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+
+    match other {
+        Some(id) => get_transaction_by_id(&mut *conn, id).await,
+        None => Ok(None),
+    }
+}
+
+/// Deletes a transaction. If it is half of a pair, both halves are deleted.
+pub async fn delete_transaction(pool: &SqlitePool, id: Uuid) -> Result<()> {
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+
+    let t = get_transaction_by_id(&mut *tx, id)
+        .await?
+        .ok_or(Error::TransactionNotFound(id))?;
+    let other = other_half(&mut tx, &t).await?;
+
+    for row in std::iter::once(t).chain(other) {
+        sqlx::query!("DELETE FROM transactions WHERE id = ?", row.id)
+            .execute(&mut *tx)
+            .await?;
+        refresh_warnings(&mut tx, row.account_id).await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+fn check_edit(kind: TransactionKind, edit: &TransactionEdit) -> Result<()> {
+    let value = edit.amount.value;
+    let amount_ok = match kind {
+        OpeningBalance => !value.is_zero(), // negative = money owed
+        OpeningPosition => value >= Decimal::ZERO,
+        _ => value > Decimal::ZERO,
+    };
+    if !amount_ok {
+        return Err(Error::InvalidAmount);
+    }
+
+    match (kind.takes_category(), edit.category) {
+        (true, None) => return Err(Error::MissingCategory),
+        (false, Some(_)) => return Err(Error::UnexpectedCategory),
+        _ => {}
+    }
+    match (kind.takes_position(), &edit.position) {
+        (true, None) => Err(Error::MissingPosition),
+        (false, Some(_)) => Err(Error::UnexpectedPosition),
+        (true, Some(p)) if p.quantity <= Decimal::ZERO => Err(Error::InvalidAmount),
+        _ => Ok(()),
+    }
+}
+
+async fn update_row(conn: &mut SqliteConnection, t: &Transaction) -> Result<()> {
+    check_limits(t)?;
+
+    let amount = t.amount.value.to_string();
+    let currency = t.amount.currency.to_string();
+    let ticker = t.position.as_ref().map(|p| &*p.ticker);
+    let quantity = t.position.as_ref().map(|p| p.quantity.to_string());
+
+    sqlx::query!(
+        "UPDATE transactions
+         SET category_id = ?, amount = ?, currency = ?, ticker = ?, quantity = ?,
+             occurred_on = ?, note = ?
+         WHERE id = ?",
+        t.category,
+        amount,
+        currency,
+        ticker,
+        quantity,
+        t.occurred_on,
+        t.note,
+        t.id
+    )
+    .execute(conn)
+    .await
+    .map_err(|e| match e {
+        // the only unique index an edit can hit is one opening balance per currency
+        sqlx::Error::Database(ref d) if d.is_unique_violation() => {
+            Error::DuplicateOpeningBalance(t.amount.currency)
+        }
+        other => other.into(),
+    })?;
+    Ok(())
+}
+
+/// Replaces the editable fields of a transaction. If it is half of a pair, the date and
+/// note change on both halves. So does the amount, except in a conversion, where each
+/// half has its own.
+pub async fn update_transaction(
+    pool: &SqlitePool,
+    provider: &impl PriceProvider,
+    id: Uuid,
+    edit: TransactionEdit,
+) -> Result<()> {
+    let kind = get_transaction_by_id(pool, id)
+        .await?
+        .ok_or(Error::TransactionNotFound(id))?
+        .kind;
+    check_edit(kind, &edit)?;
+    // may ask Yahoo, so it runs before the write lock is taken
+    if let Some(position) = &edit.position
+        && kind.adds_shares()
+    {
+        check_listing_currency(pool, provider, &position.ticker, edit.amount.currency).await?;
+    }
+
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+
+    // read again: it may have changed before the lock was taken
+    let old = get_transaction_by_id(&mut *tx, id)
+        .await?
+        .ok_or(Error::TransactionNotFound(id))?;
+    if let Some(c) = edit.category {
+        // keeping an archived category is fine, switching an expense to one isn't
+        let allow_archived = old.category == Some(c) || kind == TransactionKind::Refund;
+        ensure_category(&mut *tx, c, allow_archived).await?;
+    }
+
+    if let Some(other) = other_half(&mut tx, &old).await? {
+        let amount = match kind {
+            ConvertIn | ConvertOut if other.amount.currency == edit.amount.currency => {
+                return Err(Error::SameCurrency);
+            }
+            ConvertIn | ConvertOut => other.amount,
+            _ => edit.amount,
+        };
+        let other = Transaction { amount, ..other }
+            .with_occurred_on(edit.occurred_on)
+            .with_optional_note(edit.note.as_deref());
+        update_row(&mut tx, &other).await?;
+        refresh_warnings(&mut tx, other.account_id).await?;
+    }
+
+    let new = Transaction {
+        amount: edit.amount,
+        category: edit.category,
+        position: edit.position,
+        ..old
+    }
+    .with_occurred_on(edit.occurred_on)
+    .with_optional_note(edit.note.as_deref());
+    update_row(&mut tx, &new).await?;
+    refresh_warnings(&mut tx, new.account_id).await?;
+
+    tx.commit().await?;
+    Ok(())
 }
