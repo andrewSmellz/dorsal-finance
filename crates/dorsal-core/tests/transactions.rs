@@ -158,7 +158,7 @@ async fn failed_transfer_leaves_the_source_unchanged(pool: SqlitePool) {
     )
     .await;
 
-    assert!(matches!(result, Err(Error::Db(_))));
+    assert!(matches!(result, Err(Error::AccountNotFound(_))));
     assert_eq!(balance(&pool, from).await, dec!(100));
 }
 

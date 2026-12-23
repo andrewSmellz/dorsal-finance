@@ -37,7 +37,14 @@ where
         ticker, quantity, tx.occurred_on, tx.created_at, tx.note
     )
     .execute(exec)
-    .await?;
+    .await
+    .map_err(|e| match e {
+        // categories are checked before this, so only the account can be missing
+        sqlx::Error::Database(ref d) if d.is_foreign_key_violation() => {
+            Error::AccountNotFound(tx.account_id)
+        }
+        other => other.into(),
+    })?;
     Ok(())
 }
 

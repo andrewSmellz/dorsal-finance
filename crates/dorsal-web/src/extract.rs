@@ -1,0 +1,12 @@
+use crate::error::AppError;
+use axum::extract::{FromRequest, FromRequestParts};
+
+// same as axum's Json and Path, but bad input is reported as an AppError
+
+#[derive(FromRequest)]
+#[from_request(via(axum::Json), rejection(AppError))]
+pub struct ApiJson<T>(pub T);
+
+#[derive(FromRequestParts)]
+#[from_request(via(axum::extract::Path), rejection(AppError))]
+pub struct ApiPath<T>(pub T);

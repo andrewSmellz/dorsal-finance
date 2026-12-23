@@ -1,10 +1,9 @@
-use crate::{error::AppError, state::AppState};
-use axum::{
-    Json, Router,
-    extract::{Path, State},
-    http::StatusCode,
-    routing::get,
+use crate::{
+    error::AppError,
+    extract::{ApiJson, ApiPath},
+    state::AppState,
 };
+use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
 use dorsal_core::{
     error::Error as CoreError,
     models::{Account, AccountKind},
@@ -23,7 +22,7 @@ pub fn router() -> Router<AppState> {
 struct AccountDto {
     id: Uuid,
     name: String,
-    kind: String,
+    kind: KindDto,
     allow_negative: bool,
 }
 
@@ -32,14 +31,14 @@ impl From<Account> for AccountDto {
         AccountDto {
             id: a.id,
             name: a.name,
-            kind: format!("{:?}", a.kind),
+            kind: a.kind.into(),
             allow_negative: a.allow_negative,
         }
     }
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 enum KindDto {
     Tfsa,
     Rrsp,
@@ -68,6 +67,22 @@ impl From<KindDto> for AccountKind {
     }
 }
 
+impl From<AccountKind> for KindDto {
+    fn from(k: AccountKind) -> Self {
+        match k {
+            AccountKind::TFSA => KindDto::Tfsa,
+            AccountKind::RRSP => KindDto::Rrsp,
+            AccountKind::FHSA => KindDto::Fhsa,
+            AccountKind::Unregistered => KindDto::Unregistered,
+            AccountKind::Chequing => KindDto::Chequing,
+            AccountKind::Saving => KindDto::Saving,
+            AccountKind::CreditCard => KindDto::CreditCard,
+            AccountKind::Loan => KindDto::Loan,
+            AccountKind::Cash => KindDto::Cash,
+        }
+    }
+}
+
 #[derive(Deserialize)]
 struct NewAccount {
     name: String,
@@ -82,7 +97,7 @@ async fn list(State(s): State<AppState>) -> Result<Json<Vec<AccountDto>>, AppErr
 
 async fn get_one(
     State(s): State<AppState>,
-    Path(id): Path<Uuid>,
+    ApiPath(id): ApiPath<Uuid>,
 ) -> Result<Json<AccountDto>, AppError> {
     let account = get_account_by_id(&s.pool, id)
         .await?
@@ -92,18 +107,12 @@ async fn get_one(
 
 async fn create(
     State(s): State<AppState>,
-    Json(body): Json<NewAccount>,
+    ApiJson(body): ApiJson<NewAccount>,
 ) -> Result<(StatusCode, Json<AccountDto>), AppError> {
     let mut account = Account::new(body.name, body.kind.into());
     if let Some(allow) = body.allow_negative {
         account = account.with_allow_negative(allow);
     }
-    let dto = AccountDto {
-        id: account.id,
-        name: account.name.clone(),
-        kind: format!("{:?}", account.kind),
-        allow_negative: account.allow_negative,
-    };
-    insert_account(&s.pool, account).await?;
-    Ok((StatusCode::CREATED, Json(dto)))
+    let account = insert_account(&s.pool, account).await?;
+    Ok((StatusCode::CREATED, Json(account.into())))
 }

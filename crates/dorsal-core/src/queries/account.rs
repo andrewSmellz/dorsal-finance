@@ -1,11 +1,16 @@
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::models::{Account, AccountKind};
 use uuid::Uuid;
 
-pub async fn insert_account<'e, E>(exec: E, account: Account) -> Result<()>
+pub async fn insert_account<'e, E>(exec: E, mut account: Account) -> Result<Account>
 where
     E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
 {
+    account.name = account.name.trim().to_string();
+    if account.name.is_empty() {
+        return Err(Error::InvalidAccountName);
+    }
+
     sqlx::query!(
         "INSERT INTO accounts (id, name, kind, allow_negative) VALUES (?, ?, ?, ?)",
         account.id,
@@ -14,9 +19,15 @@ where
         account.allow_negative,
     )
     .execute(exec)
-    .await?;
+    .await
+    .map_err(|e| match e {
+        sqlx::Error::Database(ref d) if d.is_unique_violation() => {
+            Error::DuplicateAccount(account.name.clone())
+        }
+        other => other.into(),
+    })?;
 
-    Ok(())
+    Ok(account)
 }
 
 //QUERIES SHOULD BE DONE VIA ID AND NOT ACCOUNT NAME

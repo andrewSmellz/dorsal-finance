@@ -48,6 +48,12 @@ pub enum Error {
     #[error("account {0} not found")]
     AccountNotFound(uuid::Uuid),
 
+    #[error("account name can't be blank")]
+    InvalidAccountName,
+
+    #[error("account {0:?} already exists")]
+    DuplicateAccount(String),
+
     #[error("invalid category name: {0:?}")]
     InvalidCategoryName(String),
 
