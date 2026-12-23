@@ -386,3 +386,32 @@ async fn bad_trades_are_rejected(pool: SqlitePool) {
         assert_eq!(status, expected, "{body}: {res}");
     }
 }
+
+#[sqlx::test(migrations = "../dorsal-core/migrations")]
+async fn a_transaction_can_be_edited_and_deleted(pool: SqlitePool) {
+    let id = account(&pool, "Chequing", "chequing").await;
+    let created = income(&pool, &id, "100").await;
+    let uri = format!("/transactions/{}", created["id"].as_str().unwrap());
+
+    let edit = json!({"amount": {"value": "80"}, "occurred_on": "2026-06-02", "note": "pay"});
+    let (status, res) = put(&pool, &uri, edit.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{res}");
+    assert_eq!(res["amount"]["value"], "80");
+    assert_eq!(res["occurred_on"], "2026-06-02");
+    assert_eq!(res["note"], "pay");
+
+    let no_note = json!({"amount": {"value": "80"}, "occurred_on": DAY});
+    let (status, _) = put(&pool, &uri, no_note).await;
+    assert_eq!(
+        status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "must not erase the note"
+    );
+
+    let (status, _) = send(&pool, Method::DELETE, &uri, Value::Null).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(get(&pool, &uri).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(put(&pool, &uri, edit).await.0, StatusCode::NOT_FOUND);
+    let (status, _) = send(&pool, Method::DELETE, &uri, Value::Null).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

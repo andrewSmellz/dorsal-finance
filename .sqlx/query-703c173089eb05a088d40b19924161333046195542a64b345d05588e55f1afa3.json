@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE transactions\n         SET category_id = ?, amount = ?, currency = ?, ticker = ?, quantity = ?,\n             occurred_on = ?, note = ?\n         WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": []
+  },
+  "hash": "703c173089eb05a088d40b19924161333046195542a64b345d05588e55f1afa3"
+}

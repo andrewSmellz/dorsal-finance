@@ -19,6 +19,17 @@ pub struct Transaction {
     pub note: Option<String>,
 }
 
+/// Everything that can be changed on a saved transaction. These replace the old values,
+/// so a `None` clears the field. The kind and account are fixed: delete and re-add instead.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TransactionEdit {
+    pub amount: Money,
+    pub category: Option<CategoryId>,
+    pub position: Option<Position>,
+    pub occurred_on: NaiveDate,
+    pub note: Option<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Money {
     pub value: Decimal,
@@ -129,6 +140,16 @@ impl TransactionKind {
             Withdrawal | Expense | Buy | TransferOut | ConvertOut => Some(-amount),
             OpeningPosition => None,
         }
+    }
+
+    /// Expenses and refunds need a category; nothing else may have one.
+    pub fn takes_category(self) -> bool {
+        matches!(self, TransactionKind::Expense | TransactionKind::Refund)
+    }
+
+    /// These need a ticker and quantity; nothing else may have them.
+    pub fn takes_position(self) -> bool {
+        self.adds_shares() || matches!(self, TransactionKind::Sell)
     }
 
     pub fn adds_shares(self) -> bool {
