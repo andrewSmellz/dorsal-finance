@@ -1,0 +1,8 @@
+# keeps build output, and your own data, out of the image
+.git
+.github
+target
+**/node_modules
+**/dist
+**/*.db*
+**/*.env
