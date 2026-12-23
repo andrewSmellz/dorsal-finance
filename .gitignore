@@ -7,3 +7,7 @@
 .idea/
 *.iml
 *.iws
+
+#frontend
+node_modules/
+dist/

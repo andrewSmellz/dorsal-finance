@@ -1,0 +1,12 @@
+services:
+  dorsal:
+    image: ghcr.io/andrewsmellz/dorsal-finance:latest
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - dorsal-data:/data
+
+volumes:
+  dorsal-data:
