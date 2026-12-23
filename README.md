@@ -2,6 +2,21 @@ finance tracker written in rust as a side project
 will track transactions and holdings
 eventually will have a web app to view everything from
 
+## 🐳 Run it with Docker
+
+Save [`compose.yaml`](compose.yaml) in a folder, then run this there:
+
+```sh
+docker compose up -d
+```
+
+Open http://127.0.0.1:3000. To update, run `docker compose pull` and then `docker compose up -d` again.
+
+> [!WARNING]
+> There is no login yet. Anyone who can reach the port can see and change your data, so keep it on `127.0.0.1`.
+
+Your data is in the `dorsal-data` volume. `docker compose down -v` deletes it.
+
 ## 🦀🤑 Setup on a new machine 🤑🦀
 
 **Requires:** [Git](https://git-scm.com/), [Rust](https://rustup.rs/) (via rustup) and [Node.js](https://nodejs.org/) 22 or newer
