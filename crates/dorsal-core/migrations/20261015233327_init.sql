@@ -7,6 +7,8 @@ CREATE TABLE accounts (
     allow_negative INTEGER NOT NULL DEFAULT 0 CHECK (allow_negative IN (0, 1))
 );
 
+CREATE UNIQUE INDEX idx_account_name_nocase ON accounts(name COLLATE NOCASE);
+
 -- a tree: parent_id is NULL for top-level categories
 CREATE TABLE categories (
     id         BLOB PRIMARY KEY,

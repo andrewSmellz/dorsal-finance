@@ -30,6 +30,12 @@ pub enum Error {
     #[error("amount must be greater than zero")]
     InvalidAmount,
 
+    #[error("amount or quantity is too large")]
+    AmountTooLarge,
+
+    #[error("unknown ticker {0:?}")]
+    UnknownTicker(String),
+
     #[error("cannot transfer into the same account")]
     SameAccount,
 
@@ -47,6 +53,12 @@ pub enum Error {
 
     #[error("account {0} not found")]
     AccountNotFound(uuid::Uuid),
+
+    #[error("account name can't be blank")]
+    InvalidAccountName,
+
+    #[error("account {0:?} already exists")]
+    DuplicateAccount(String),
 
     #[error("invalid category name: {0:?}")]
     InvalidCategoryName(String),
